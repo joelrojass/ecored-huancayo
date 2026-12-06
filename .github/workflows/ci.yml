@@ -76,27 +76,35 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm --prefix frontend ci
       - run: npm --prefix backend ci
-      - name: Initialize PostgreSQL schema & run API integration suite
+      - run: npm run build:frontend
         env:
+          VITE_API_URL: http://127.0.0.1:4001/api
+      - run: npx playwright install --with-deps chromium
+      - name: Initialize PostgreSQL schema, run API integration & full-stack E2E suite
+        env:
+          CI: true
           NODE_ENV: test
           PORT: 4001
           DATABASE_URL: postgresql://postgres:${{ github.run_id }}@127.0.0.1:5432/ecored
           DATABASE_SSL: "false"
           CORS_ORIGIN: http://127.0.0.1:4173
           API_BASE_URL: http://127.0.0.1:4001/api
+          ECORED_API_TEST_ALLOW_WRITE: "1"
         run: |
           export JWT_SECRET=$(node -e "console.log(require('crypto').randomBytes(24).toString('hex'))")
           export SEED_DEMO_PASSWORD=$(node -e "console.log(require('crypto').randomBytes(12).toString('hex'))")
           node backend/db/init-db.js
           node backend/src/index.js &
           API_PID=$!
+          trap "kill $API_PID || true" EXIT
           for i in $(seq 1 20); do
             if curl -sf http://127.0.0.1:4001/api/health > /dev/null; then break; fi
             sleep 1
           done
           npm run test:api
-          kill $API_PID
+          npm run test:e2e:api
 
   e2e-playwright:
     if: github.event_name == 'push' || github.event.pull_request.draft == false
@@ -122,3 +130,15 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  docker-validation:
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Compose & build API image
+        run: |
+          export POSTGRES_PASSWORD=$(openssl rand -hex 12)
+          export JWT_SECRET=$(openssl rand -hex 24)
+          docker compose -f backend/docker-compose.yml config -q
+          docker build -t ecored-api:ci backend

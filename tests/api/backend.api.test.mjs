@@ -5,6 +5,9 @@ const DEMO_PASS = process.env.SEED_DEMO_PASSWORD
 if (!DEMO_PASS) {
   throw new Error('Definir SEED_DEMO_PASSWORD en el entorno de pruebas antes de ejecutar test:api.')
 }
+if (process.env.ECORED_API_TEST_ALLOW_WRITE !== '1') {
+  throw new Error('test:api muta la BD destino; definir ECORED_API_TEST_ALLOW_WRITE=1 solo contra una BD de pruebas.')
+}
 
 async function req(path, opts = {}) {
   const res = await fetch(`${BASE}${path}`, {
@@ -225,6 +228,31 @@ async function run() {
   assert.equal(rDetRev.status, 200)
   assert.ok(rDetRev.body.resenas.some((x) => x.comentario === 'Prueba de integracion con PostgreSQL'))
   console.log('12. POST /api/points/1/reviews (autor anonimizado "Prueba P.") -> OK')
+
+  // 12b. Deduplicación diaria de reseñas por usuario y punto (H15 -> 429)
+  const rRevDup = await req('/points/1/reviews', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ciuToken}` },
+    body: JSON.stringify({ rating: 4, comentario: 'Segundo intento el mismo dia' })
+  })
+  assert.equal(rRevDup.status, 429)
+  console.log('12b. POST /api/points/1/reviews repetido el mismo dia -> 429 OK')
+
+  // 13. Rate limit en login tras 15 fallos (H5 -> 429)
+  const bruteEmail = `bruteforce.${Date.now()}@example.com`
+  for (let i = 0; i < 15; i++) {
+    const rTry = await req('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: bruteEmail, password: 'clave_erronea_bruteforce' })
+    })
+    assert.equal(rTry.status, 401)
+  }
+  const rLocked = await req('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: bruteEmail, password: 'clave_erronea_bruteforce' })
+  })
+  assert.equal(rLocked.status, 429)
+  console.log('13. POST /api/auth/login rate limit (15x 401 -> 429) -> OK')
 
   console.log('ALL_API_POSTGRES_TESTS_PASSED')
 }

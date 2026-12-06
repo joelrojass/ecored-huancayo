@@ -296,6 +296,14 @@ router.post('/:id/reviews', requireAuth, async (req, res, next) => {
       return res.status(404).json({ error: 'Punto de acopio no encontrado.' })
     }
 
+    const yaReseno = await query(
+      'SELECT id FROM resenas WHERE usuario_id = $1 AND punto_id = $2 AND fecha = CURRENT_DATE LIMIT 1',
+      [req.user.id, puntoId]
+    )
+    if (yaReseno.rowCount > 0) {
+      return res.status(429).json({ error: 'Ya publicaste una valoración para este punto hoy.' })
+    }
+
     const { rating, comentario } = parsed.data
     const autorVisible = anonimizarAutor(req.user.nombre)
     const { rows } = await query(

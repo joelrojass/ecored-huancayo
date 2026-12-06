@@ -6,10 +6,11 @@
   "description": "Plataforma web colaborativa para localizar puntos de acopio y orientar la entrega de residuos reciclables en Huancayo Metropolitano.",
   "scripts": {
     "build:frontend": "npm --prefix frontend run build",
-    "check:backend": "node -e \"import('node:child_process').then(({execFileSync})=>{for(const f of ['backend/src/index.js','backend/src/config/db.js','backend/src/middleware/auth.js','backend/src/routes/auth.js','backend/src/routes/points.js','backend/src/routes/materials.js','backend/src/routes/reports.js','backend/src/routes/deliveries.js','backend/src/routes/admin.js','backend/db/init-db.js']){execFileSync(process.execPath,['--check',f],{stdio:'inherit'});console.log('OK:',f)}})\"",
+    "check:backend": "node scripts/check-backend.mjs",
     "test:unit": "vitest run",
     "test:api": "node tests/api/backend.api.test.mjs",
     "test:e2e": "playwright test tests/e2e/smoke.spec.js --reporter=list",
+    "test:e2e:api": "playwright test -c playwright.api.config.js --reporter=list",
     "test:a11y": "playwright test tests/e2e/a11y.spec.js --reporter=list",
     "test:qa": "npm run test:unit && playwright test --reporter=list"
   },
