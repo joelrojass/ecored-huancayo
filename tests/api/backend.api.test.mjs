@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict'
+
+const BASE = process.env.API_BASE_URL || 'http://127.0.0.1:4001/api'
+const DEMO_PASS = process.env.SEED_DEMO_PASSWORD
+if (!DEMO_PASS) {
+  throw new Error('Definir SEED_DEMO_PASSWORD en el entorno de pruebas antes de ejecutar test:api.')
+}
+
+async function req(path, opts = {}) {
+  const res = await fetch(`${BASE}${path}`, {
+    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(opts.headers || {})
+    }
+  })
+  const body = await res.json().catch(() => ({}))
+  return { status: res.status, body }
+}
+
+async function run() {
+  // 1. Health check
+  let r = await req('/health')
+  assert.equal(r.status, 200)
+  assert.equal(r.body.database, 'connected')
+  console.log('1. GET /api/health -> 200 connected')
+
+  // 2. Materiales
+  r = await req('/materials')
+  assert.equal(r.status, 200)
+  assert.equal(r.body.length, 5)
+  console.log('2. GET /api/materials -> 200 (5 materiales)')
+
+  // 3. Puntos y filtros
+  r = await req('/points')
+  assert.equal(r.status, 200)
+  assert.equal(r.body.length, 10)
+  const rf = await req('/points?materialId=pet&zona=El+Tambo')
+  assert.equal(rf.status, 200)
+  assert.ok(rf.body.length >= 1)
+  assert.ok(rf.body.every((p) => p.zona === 'El Tambo' && p.materiales.includes('pet')))
+  console.log(`3. GET /api/points y filtros -> 200 (${r.body.length} / ${rf.body.length})`)
+
+  // 4. Ficha detalle
+  r = await req('/points/1')
+  assert.equal(r.status, 200)
+  assert.equal(r.body.id, 1)
+  assert.ok(Array.isArray(r.body.resenas))
+  console.log('4. GET /api/points/1 -> 200')
+
+  // 5. Login válido (admin, reciclador) e inválido (401)
+  const rBad = await req('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'admin@example.com', password: 'clave_incorrecta_xyz' })
+  })
+  assert.equal(rBad.status, 401)
+
+  const rAdm = await req('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'admin@example.com', password: DEMO_PASS })
+  })
+  assert.equal(rAdm.status, 200)
+  assert.ok(rAdm.body.token)
+  const adminToken = rAdm.body.token
+
+  const rRec = await req('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: 'reciclador@example.com', password: DEMO_PASS })
+  })
+  assert.equal(rRec.status, 200)
+  const recToken = rRec.body.token
+  console.log('5. POST /api/auth/login (valid=200, invalid=401) -> OK')
+
+  // 6. Registro: exige consentimiento y fuerza rol 'ciudadano' (anti-escalamiento)
+  const rNoConsent = await req('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({
+      nombre: 'Test SinConsentimiento',
+      email: 'noconsent@example.com',
+      password: 'password123',
+      consentimientoDatos: false
+    })
+  })
+  assert.equal(rNoConsent.status, 400)
+
+  const rReg = await req('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({
+      nombre: 'Prueba PG',
+      email: `ciudadano.test.${Date.now()}@example.com`,
+      password: 'password123',
+      zona: 'El Tambo',
+      rol: 'reciclador', // intento de escalamiento que debe ignorarse
+      consentimientoDatos: true
+    })
+  })
+  assert.equal(rReg.status, 201)
+  assert.equal(rReg.body.usuario.rol, 'ciudadano')
+  const ciuToken = rReg.body.token
+  console.log('6. POST /api/auth/register (consentimiento=true -> 201 rol=ciudadano, false -> 400) -> OK')
+
+  // 7. RBAC admin/metrics
+  const rForb = await req('/admin/metrics', { headers: { Authorization: `Bearer ${ciuToken}` } })
+  assert.equal(rForb.status, 403)
+  const rMet = await req('/admin/metrics', { headers: { Authorization: `Bearer ${adminToken}` } })
+  assert.equal(rMet.status, 200)
+  assert.equal(rMet.body.puntos.activos, 10)
+  console.log('7. GET /api/admin/metrics RBAC (ciudadano=403, admin=200) -> OK')
+
+  // 8. Reportes: requiere auth (401), crea reporte (201) y bloquea duplicado abierto (409)
+  const rRepNoAuth = await req('/reports', {
+    method: 'POST',
+    body: JSON.stringify({ puntoId: 1, motivo: 'Sin sesion', detalle: 'Debe fallar' })
+  })
+  assert.equal(rRepNoAuth.status, 401)
+
+  const rRep = await req('/reports', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ciuToken}` },
+    body: JSON.stringify({ puntoId: 1, motivo: 'Horario test', detalle: 'Prueba integracion PG' })
+  })
+  assert.equal(rRep.status, 201)
+
+  const rRepDup = await req('/reports', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ciuToken}` },
+    body: JSON.stringify({ puntoId: 1, motivo: 'Otro intento', detalle: 'Duplicado' })
+  })
+  assert.equal(rRepDup.status, 409)
+
+  const rP1Rep = await req('/points/1')
+  assert.equal(rP1Rep.body.estado, 'rep')
+  console.log('8. POST /api/reports (unauth=401, ok=201, dup=409) -> OK')
+
+  // 9. Escalada horizontal bloqueada: reciclador solo edita su punto asignado (id=1), no id=2
+  const rPatchOther = await req('/points/2', {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${recToken}` },
+    body: JSON.stringify({ horario: 'Intento ajeno' })
+  })
+  assert.equal(rPatchOther.status, 403)
+
+  const rPatchOwn = await req('/points/1', {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${recToken}` },
+    body: JSON.stringify({ horario: 'Lunes a Sabado 08:30-17:30' })
+  })
+  assert.equal(rPatchOwn.status, 200)
+  assert.equal(rPatchOwn.body.estado, 'pen')
+  assert.equal(rPatchOwn.body.moderacionPendiente, true)
+  console.log('9. PATCH /api/points/:id propiedad reciclador (ajeno=403, propio=200 pen) -> OK')
+
+  // 10. Admin verifica punto (fix 42P08) y cierra reportes pendientes
+  const rStat = await req('/points/1/status', {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ estado: 'ver' })
+  })
+  assert.equal(rStat.status, 200)
+  assert.equal(rStat.body.estado, 'ver')
+
+  const rAdmRep = await req('/admin/reports', { headers: { Authorization: `Bearer ${adminToken}` } })
+  assert.equal(rAdmRep.status, 200)
+  assert.ok(rAdmRep.body.every((x) => x.puntoId !== 1))
+  console.log('10. PATCH /api/points/1/status (admin=ver) -> OK')
+
+  // 11. Entregas: valida compatibilidad punto_material (400 si punto 5 solo recibe raee) + registro válido (201)
+  const rDelBadMat = await req('/deliveries', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ciuToken}` },
+    body: JSON.stringify({ puntoId: 5, materialId: 'pet', kg: 2 })
+  })
+  assert.equal(rDelBadMat.status, 400)
+
+  const rDel = await req('/deliveries', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ciuToken}` },
+    body: JSON.stringify({ puntoId: 1, materialId: 'pet', kg: 4 })
+  })
+  assert.equal(rDel.status, 201)
+  assert.ok(Math.abs(rDel.body.co2EvitadoKg - 6) < 0.01)
+
+  const rMine = await req('/deliveries/mine', { headers: { Authorization: `Bearer ${ciuToken}` } })
+  assert.equal(rMine.status, 200)
+  assert.equal(rMine.body.length, 1)
+  assert.equal(rMine.body[0].kg, 4)
+  console.log('11. POST /api/deliveries (incompatible=400, valido=201) & GET /mine -> OK')
+
+  // 12. Reseñas: autor anonimizado (Ley 29733)
+  const rRev = await req('/points/1/reviews', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ciuToken}` },
+    body: JSON.stringify({ rating: 5, comentario: 'Prueba de integracion con PostgreSQL' })
+  })
+  assert.equal(rRev.status, 201)
+  assert.equal(rRev.body.usuario, 'Prueba P.')
+
+  const rDetRev = await req('/points/1')
+  assert.equal(rDetRev.status, 200)
+  assert.ok(rDetRev.body.resenas.some((x) => x.comentario === 'Prueba de integracion con PostgreSQL'))
+  console.log('12. POST /api/points/1/reviews (autor anonimizado "Prueba P.") -> OK')
+
+  console.log('ALL_API_POSTGRES_TESTS_PASSED')
+}
+
+run().catch((err) => {
+  console.error(err)
+  process.exit(1)
+})

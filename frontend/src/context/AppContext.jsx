@@ -76,7 +76,6 @@ const ENTREGAS_INICIALES = [
 ]
 
 export function AppProvider({ children }) {
-  // Inicialización con persistencia en localStorage (v3 con puntos reales verificados)
   const [puntos, setPuntos] = useState(() => {
     try {
       const s = localStorage.getItem('ecored_puntos_v3')
@@ -96,16 +95,7 @@ export function AppProvider({ children }) {
     }
   })
 
-  const [entregas, setEntregas] = useState(() => {
-    try {
-      const s = localStorage.getItem('ecored_entregas_v3')
-      return s ? JSON.parse(s) : ENTREGAS_INICIALES
-    } catch {
-      return ENTREGAS_INICIALES
-    }
-  })
-
-  const [usuario, setUsuario] = useState(() => {
+  const [usuario, setUsuarioState] = useState(() => {
     try {
       const s = localStorage.getItem('ecored_usuario_v3')
       return s ? JSON.parse(s) : null
@@ -114,9 +104,31 @@ export function AppProvider({ children }) {
     }
   })
 
+  const [entregas, setEntregas] = useState(() => {
+    if (API_ACTIVA) return []
+    try {
+      const s = localStorage.getItem('ecored_entregas_v3')
+      return s ? JSON.parse(s) : ENTREGAS_INICIALES
+    } catch {
+      return ENTREGAS_INICIALES
+    }
+  })
+
   const [aviso, setAviso] = useState(null)
 
-  // Sincronización inicial con el backend si VITE_API_URL está configurada (con fallback a localStorage)
+  const setUsuario = useCallback((nuevoUsuario) => {
+    setUsuarioState(nuevoUsuario)
+    if (!nuevoUsuario) {
+      try {
+        localStorage.removeItem('ecored_token')
+        localStorage.removeItem('ecored_usuario_v3')
+        localStorage.removeItem('ecored_entregas_v3')
+      } catch {}
+      setEntregas(API_ACTIVA ? [] : ENTREGAS_INICIALES)
+    }
+  }, [])
+
+  // Sincronización inicial con el backend si VITE_API_URL está configurada
   useEffect(() => {
     if (!API_ACTIVA) return
     let cancelado = false
@@ -127,13 +139,40 @@ export function AppProvider({ children }) {
           setPuntos(aplicarDegradacionVencidos(remotos))
         }
       })
-      .catch(() => {
-        // Fallback silencioso a datos locales en memoria/localStorage
-      })
+      .catch(() => {})
     return () => {
       cancelado = true
     }
   }, [])
+
+  // Cargar historial propio cuando hay sesión y backend activo
+  useEffect(() => {
+    if (!API_ACTIVA || !usuario) return
+    const token = localStorage.getItem('ecored_token')
+    if (!token) return
+    let cancelado = false
+    api
+      .getMisEntregas()
+      .then((remotas) => {
+        if (!cancelado && Array.isArray(remotas)) {
+          setEntregas(remotas)
+        }
+      })
+      .catch(() => {})
+    if (usuario.rol === 'admin') {
+      api
+        .getReportes()
+        .then((reps) => {
+          if (!cancelado && Array.isArray(reps)) {
+            setReportes(reps)
+          }
+        })
+        .catch(() => {})
+    }
+    return () => {
+      cancelado = true
+    }
+  }, [usuario])
 
   useEffect(() => {
     try {
@@ -148,6 +187,7 @@ export function AppProvider({ children }) {
   }, [reportes])
 
   useEffect(() => {
+    if (API_ACTIVA) return
     try {
       localStorage.setItem('ecored_entregas_v3', JSON.stringify(entregas))
     } catch {}
@@ -168,7 +208,32 @@ export function AppProvider({ children }) {
     setTimeout(() => setAviso(null), 3200)
   }, [])
 
-  const cambiarEstadoPunto = (id, nuevoEstado) => {
+  const cambiarEstadoPunto = async (id, nuevoEstado) => {
+    if (API_ACTIVA) {
+      try {
+        const res = await api.actualizarEstadoPunto(id, nuevoEstado)
+        setPuntos((prev) =>
+          prev.map((p) =>
+            p.id === id
+              ? { ...p, estado: res.estado, vencidoVerificacion: false, verificado: res.verificado || p.verificado }
+              : p
+          )
+        )
+        if (nuevoEstado === 'ver') {
+          setReportes((rs) => rs.filter((r) => r.puntoId !== id))
+        }
+        notificar(
+          nuevoEstado === 'ver'
+            ? 'Punto verificado y actualizado con fecha de hoy'
+            : `Estado actualizado a "${nuevoEstado}"`,
+          'success'
+        )
+      } catch (err) {
+        notificar(err.message || 'No se pudo actualizar el punto.', 'warning')
+      }
+      return
+    }
+
     const hoy = fechaHoyPE()
     setPuntos((prev) =>
       prev.map((p) =>
@@ -185,9 +250,6 @@ export function AppProvider({ children }) {
     if (nuevoEstado === 'ver') {
       setReportes((rs) => rs.filter((r) => r.puntoId !== id))
     }
-    if (API_ACTIVA) {
-      api.actualizarEstadoPunto(id, nuevoEstado).catch(() => {})
-    }
     notificar(
       nuevoEstado === 'ver'
         ? 'Punto verificado y actualizado con fecha de hoy'
@@ -196,13 +258,26 @@ export function AppProvider({ children }) {
     )
   }
 
-  const reportarPunto = (punto, motivo, detalle) => {
+  const reportarPunto = async (punto, motivo, detalle) => {
+    const detalleFinal = detalle || 'Sin observaciones adicionales'
+    if (API_ACTIVA) {
+      try {
+        const creado = await api.crearReporte({ puntoId: punto.id, motivo, detalle: detalleFinal })
+        setReportes((prev) => [{ ...creado, punto: punto.nombre }, ...prev])
+        setPuntos((prev) => prev.map((p) => (p.id === punto.id ? { ...p, estado: 'rep' } : p)))
+        notificar('Reporte registrado. El equipo de soporte revisará la información.', 'warning')
+      } catch (err) {
+        notificar(err.message || 'Debes iniciar sesión para reportar un punto.', 'warning')
+      }
+      return
+    }
+
     const nuevoReporte = {
       id: Date.now(),
       puntoId: punto.id,
       punto: punto.nombre,
       motivo,
-      detalle: detalle || 'Sin observaciones adicionales',
+      detalle: detalleFinal,
       fecha: fechaHoyPE(),
       reportadoPor: usuario ? usuario.nombre : 'Ciudadano anónimo'
     }
@@ -210,13 +285,10 @@ export function AppProvider({ children }) {
     setPuntos((prev) =>
       prev.map((p) => (p.id === punto.id ? { ...p, estado: 'rep' } : p))
     )
-    if (API_ACTIVA) {
-      api.crearReporte({ puntoId: punto.id, motivo, detalle: nuevoReporte.detalle }).catch(() => {})
-    }
     notificar('Reporte registrado. El equipo de soporte revisará la información.', 'warning')
   }
 
-  const proponerPunto = (datos) => {
+  const proponerPunto = async (datos) => {
     const nuevo = {
       id: Date.now(),
       nombre: datos.nombre,
@@ -236,16 +308,46 @@ export function AppProvider({ children }) {
       descripcion: datos.descripcion || 'Propuesta enviada mediante la plataforma EcoRed.',
       resenas: []
     }
-    setPuntos((prev) => [nuevo, ...prev])
+
     if (API_ACTIVA) {
-      api.crearPunto(nuevo).catch(() => {})
+      try {
+        const res = await api.crearPunto(nuevo)
+        setPuntos((prev) => [{ ...nuevo, id: res.id }, ...prev])
+        notificar('Punto propuesto enviado a revisión del administrador.', 'success')
+      } catch (err) {
+        notificar(err.message || 'No se pudo registrar la propuesta.', 'warning')
+      }
+      return
     }
+
+    setPuntos((prev) => [nuevo, ...prev])
     notificar('Punto propuesto enviado a revisión del administrador.', 'success')
   }
 
-  const registrarEntrega = (datos) => {
+  const registrarEntrega = async (datos) => {
     const kgNum = parseFloat(datos.kg) || 1
     const puntoNum = parseInt(datos.puntoId, 10)
+    const fechaVal = datos.fecha || fechaHoyPE()
+
+    if (API_ACTIVA) {
+      try {
+        const fechaIso = /^\d{4}-\d{2}-\d{2}$/.test(fechaVal)
+          ? fechaVal
+          : new Date().toISOString().slice(0, 10)
+        const creada = await api.crearEntrega({
+          puntoId: puntoNum,
+          materialId: datos.material,
+          kg: kgNum,
+          fecha: fechaIso
+        })
+        setEntregas((prev) => [{ ...creada, puntoNombre: datos.puntoNombre }, ...prev])
+        notificar('Entrega registrada exitosamente en tu historial ciudadano.', 'success')
+      } catch (err) {
+        notificar(err.message || 'No se pudo registrar la entrega.', 'warning')
+      }
+      return
+    }
+
     const nueva = {
       id: Date.now(),
       material: datos.material,
@@ -253,30 +355,44 @@ export function AppProvider({ children }) {
       kg: kgNum,
       puntoId: puntoNum,
       puntoNombre: datos.puntoNombre,
-      fecha: datos.fecha || fechaHoyPE(),
+      fecha: fechaVal,
       estado: 'completada'
     }
     setEntregas((prev) => [nueva, ...prev])
-    if (API_ACTIVA) {
-      const fechaIso = /^\d{4}-\d{2}-\d{2}$/.test(nueva.fecha)
-        ? nueva.fecha
-        : new Date().toISOString().slice(0, 10)
-      api
-        .crearEntrega({ puntoId: puntoNum, materialId: datos.material, kg: kgNum, fecha: fechaIso })
-        .catch(() => {})
-    }
     notificar('Entrega registrada exitosamente en tu historial ciudadano.', 'success')
   }
 
-  const atenderReporte = (id) => {
-    setReportes((prev) => prev.filter((r) => r.id !== id))
+  const atenderReporte = async (id) => {
     if (API_ACTIVA) {
-      api.atenderReporte(id).catch(() => {})
+      try {
+        await api.atenderReporte(id)
+        setReportes((prev) => prev.filter((r) => r.id !== id))
+        notificar('Reporte atendido y cerrado por el administrador.', 'info')
+      } catch (err) {
+        notificar(err.message || 'No se pudo cerrar el reporte.', 'warning')
+      }
+      return
     }
+    setReportes((prev) => prev.filter((r) => r.id !== id))
     notificar('Reporte atendido y cerrado por el administrador.', 'info')
   }
 
-  const agregarResena = (puntoId, rating, comentario) => {
+  const agregarResena = async (puntoId, rating, comentario) => {
+    if (API_ACTIVA) {
+      try {
+        const creada = await api.crearResena(puntoId, { rating, comentario })
+        setPuntos((prev) =>
+          prev.map((p) =>
+            p.id === puntoId ? { ...p, resenas: [creada, ...(p.resenas || [])] } : p
+          )
+        )
+        notificar('Tu valoración fue registrada en la ficha del punto.', 'success')
+      } catch (err) {
+        notificar(err.message || 'Inicia sesión para publicar una valoración.', 'warning')
+      }
+      return
+    }
+
     const nuevaResena = {
       usuario: usuario ? usuario.nombre : 'Ciudadano',
       rating,
@@ -290,16 +406,13 @@ export function AppProvider({ children }) {
           : p
       )
     )
-    if (API_ACTIVA) {
-      api.crearResena(puntoId, { rating, comentario }).catch(() => {})
-    }
     notificar('Tu valoración fue registrada en la ficha del punto.', 'success')
   }
 
   const resetearDatosDemo = () => {
     setPuntos(aplicarDegradacionVencidos(PUNTOS_DEMO))
     setReportes(REPORTES_DEMO)
-    setEntregas(ENTREGAS_INICIALES)
+    setEntregas(API_ACTIVA ? [] : ENTREGAS_INICIALES)
     localStorage.removeItem('ecored_puntos_v3')
     localStorage.removeItem('ecored_reportes_v3')
     localStorage.removeItem('ecored_entregas_v3')

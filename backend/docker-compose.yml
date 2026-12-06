@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: ecored
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ecored_dev_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD en .env}
     ports:
       - "5432:5432"
     volumes:
@@ -21,9 +21,10 @@ services:
     environment:
       PORT: 4000
       NODE_ENV: production
-      DATABASE_URL: postgresql://postgres:ecored_dev_password@db:5432/ecored
-      JWT_SECRET: cambiar_en_produccion_por_secreto_largo
-      CORS_ORIGIN: http://localhost:5173
+      DATABASE_SSL: "false"
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD en .env}@db:5432/ecored
+      JWT_SECRET: ${JWT_SECRET:?Definir JWT_SECRET en .env}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
     ports:
       - "4000:4000"
 

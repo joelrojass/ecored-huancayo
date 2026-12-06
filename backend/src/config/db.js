@@ -1,18 +1,20 @@
+import 'dotenv/config'
 import pg from 'pg'
-import dotenv from 'dotenv'
-
-dotenv.config()
 
 const { Pool } = pg
 
-const isCloud =
-  process.env.NODE_ENV === 'production' ||
+const isCloudDb =
   Boolean(process.env.DATABASE_URL?.includes('supabase')) ||
   Boolean(process.env.DATABASE_URL?.includes('neon.tech'))
 
+// Control explícito de TLS: en Docker local DATABASE_SSL=false evita fallo SSL aunque NODE_ENV=production
+const useSsl =
+  process.env.DATABASE_SSL === 'true' ||
+  (process.env.DATABASE_SSL !== 'false' && isCloudDb)
+
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: isCloud ? { rejectUnauthorized: false } : false
+  ssl: useSsl ? { rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false' } : false
 })
 
 export async function query(text, params = []) {

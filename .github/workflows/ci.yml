@@ -52,6 +52,52 @@ jobs:
       - run: npm --prefix frontend ci
       - run: npm run test:unit
 
+  backend-postgres-integration:
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: ecored
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ${{ github.run_id }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm --prefix backend ci
+      - name: Initialize PostgreSQL schema & run API integration suite
+        env:
+          NODE_ENV: test
+          PORT: 4001
+          DATABASE_URL: postgresql://postgres:${{ github.run_id }}@127.0.0.1:5432/ecored
+          DATABASE_SSL: "false"
+          CORS_ORIGIN: http://127.0.0.1:4173
+          API_BASE_URL: http://127.0.0.1:4001/api
+        run: |
+          export JWT_SECRET=$(node -e "console.log(require('crypto').randomBytes(24).toString('hex'))")
+          export SEED_DEMO_PASSWORD=$(node -e "console.log(require('crypto').randomBytes(12).toString('hex'))")
+          node backend/db/init-db.js
+          node backend/src/index.js &
+          API_PID=$!
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:4001/api/health > /dev/null; then break; fi
+            sleep 1
+          done
+          npm run test:api
+          kill $API_PID
+
   e2e-playwright:
     if: github.event_name == 'push' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest

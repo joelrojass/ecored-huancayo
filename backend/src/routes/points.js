@@ -175,6 +175,15 @@ router.patch('/:id', requireAuth, requireRole('reciclador', 'admin'), async (req
     }
 
     const { horario, telefono, descripcion, referencia, materiales } = parsed.data
+
+    const actual = await query('SELECT id, responsable_usuario_id FROM puntos_acopio WHERE id = $1', [id])
+    if (actual.rowCount === 0) {
+      return res.status(404).json({ error: 'Punto no encontrado.' })
+    }
+    if (req.user.rol === 'reciclador' && actual.rows[0].responsable_usuario_id !== req.user.id) {
+      return res.status(403).json({ error: 'Solo puedes editar la ficha del punto asignado a tu cuenta.' })
+    }
+
     const sets = []
     const params = []
 
@@ -242,15 +251,15 @@ router.patch('/:id/status', requireAuth, requireRole('admin'), async (req, res, 
   try {
     const id = Number(req.params.id)
     const parsed = statusSchema.safeParse(req.body)
-    if (!Number.isInteger(id) || !parsed.success) {
+    if (!Number.isInteger(id) || id <= 0 || !parsed.success) {
       return res.status(400).json({ error: 'Parámetros inválidos.' })
     }
 
     const { estado } = parsed.data
     const { rowCount, rows } = await query(
       `UPDATE puntos_acopio
-       SET estado = $1,
-           fecha_ultima_verificacion = CASE WHEN $1 = 'ver' THEN CURRENT_DATE ELSE fecha_ultima_verificacion END
+       SET estado = $1::varchar,
+           fecha_ultima_verificacion = CASE WHEN $1::varchar = 'ver' THEN CURRENT_DATE ELSE fecha_ultima_verificacion END
        WHERE id = $2
        RETURNING id, estado, TO_CHAR(fecha_ultima_verificacion, 'DD/MM/YYYY') AS verificado`,
       [estado, id]
@@ -268,20 +277,32 @@ router.patch('/:id/status', requireAuth, requireRole('admin'), async (req, res, 
   }
 })
 
+function anonimizarAutor(nombreCompleto) {
+  const partes = String(nombreCompleto || 'Ciudadano').trim().split(/\s+/).filter(Boolean)
+  if (partes.length <= 1) return partes[0] || 'Ciudadano'
+  return `${partes[0]} ${partes[1].charAt(0).toUpperCase()}.`
+}
+
 router.post('/:id/reviews', requireAuth, async (req, res, next) => {
   try {
     const puntoId = Number(req.params.id)
     const parsed = reviewSchema.safeParse(req.body)
-    if (!Number.isInteger(puntoId) || !parsed.success) {
+    if (!Number.isInteger(puntoId) || puntoId <= 0 || !parsed.success) {
       return res.status(400).json({ error: 'Valoración inválida.' })
     }
 
+    const existePunto = await query("SELECT id FROM puntos_acopio WHERE id = $1 AND estado <> 'off'", [puntoId])
+    if (existePunto.rowCount === 0) {
+      return res.status(404).json({ error: 'Punto de acopio no encontrado.' })
+    }
+
     const { rating, comentario } = parsed.data
+    const autorVisible = anonimizarAutor(req.user.nombre)
     const { rows } = await query(
       `INSERT INTO resenas (usuario_id, punto_id, autor_visible, rating, comentario)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id, autor_visible AS usuario, rating, comentario, TO_CHAR(fecha, 'DD/MM/YYYY') AS fecha`,
-      [req.user.id, puntoId, req.user.nombre || 'Ciudadano', rating, comentario]
+      [req.user.id, puntoId, autorVisible, rating, comentario]
     )
     return res.status(201).json(rows[0])
   } catch (err) {

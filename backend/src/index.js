@@ -23,10 +23,20 @@ const openapiDoc = JSON.parse(fs.readFileSync(path.join(__dirname, 'docs/openapi
 const app = express()
 const PORT = Number(process.env.PORT || 4000)
 
+const DEV_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:4173']
+const allowedOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
+  : (process.env.NODE_ENV === 'production' ? [] : DEV_ORIGINS)
+
 app.use(helmet())
 app.use(
   cors({
-    origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : '*'
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true)
+      }
+      return callback(new Error('Origen no permitido por CORS.'))
+    }
   })
 )
 app.use(express.json({ limit: '1mb' }))
@@ -49,8 +59,11 @@ app.use('/api/deliveries', deliveriesRoutes)
 app.use('/api/admin', adminRoutes)
 
 app.use((err, _req, res, _next) => {
+  if (err?.message === 'Origen no permitido por CORS.') {
+    return res.status(403).json({ error: err.message })
+  }
   console.error(err)
-  res.status(500).json({ error: 'Error interno del servidor.' })
+  return res.status(500).json({ error: 'Error interno del servidor.' })
 })
 
 app.listen(PORT, () => {

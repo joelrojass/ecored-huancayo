@@ -1,5 +1,5 @@
--- Semilla inicial de EcoRed Huancayo
--- Nota: los puntos corresponden a fuentes públicas oficiales; las cuentas de prueba son 100 % sintéticas (RFC 2606).
+-- Semilla de catálogo público de EcoRed Huancayo
+-- Nota: no incluye contraseñas ni hashes de usuarios. Las cuentas de prueba dev/CI se siembran vía init-db.js con SEED_DEMO_PASSWORD.
 
 INSERT INTO materiales (id, nombre, subtitulo, que_si, que_no, preparacion, co2_factor) VALUES
 ('pet', 'Plástico PET y Rígido', 'Botellas de bebidas, envases transparentes y recipientes limpios', 'Botellas descartables de agua y gaseosa, envases de detergente limpios, tapitas plásticas.', 'Bolsas plásticas con grasa, envases químicos o aceite, tecnopor, sorbetes.', 'Vacía el líquido, enjuaga brevemente, aplasta y coloca la tapa.', 1.500),
@@ -8,14 +8,6 @@ INSERT INTO materiales (id, nombre, subtitulo, que_si, que_no, preparacion, co2_
 ('metal', 'Metales y Latas', 'Latas de hojalata, conservas, aluminio y chatarra menor', 'Latas de leche, atún, conservas, latas de aluminio, tapas metálicas.', 'Latas con pintura o tóxicos, aerosoles con gas residual, pilas y baterías.', 'Lava para eliminar restos de comida y aplasta las latas de aluminio.', 2.100),
 ('raee', 'RAEE (Aparatos Menores)', 'Cargadores, teclados, cables, pequeños electrodomésticos', 'Cables en desuso, cargadores, teclados, mouses, celulares dados de baja.', 'Fluorescentes partidos, baterías hinchadas de litio, pantallas rotas con fugas.', 'Desconecta, no desarmes los circuitos y entrega en puntos especializados.', 3.200)
 ON CONFLICT (id) DO NOTHING;
-
--- Contraseña de demostración para las 3 cuentas sintéticas: eco2026huancayo
--- Hash bcryptjs (10 rounds) generado para entorno de pruebas
-INSERT INTO usuarios (nombre, email, password_hash, rol, zona, consentimiento_datos, fecha_consentimiento) VALUES
-('Administrador EcoRed (Demo)', 'admin@example.com', '$2a$10$f4pS7NcAzOPvJQpzLj6iFuKLoyuIDRct4MoAk5Ggt0QecjtuNiKNK', 'admin', 'El Tambo', TRUE, NOW()),
-('Responsable Punto Acopio (Demo)', 'reciclador@example.com', '$2a$10$f4pS7NcAzOPvJQpzLj6iFuKLoyuIDRct4MoAk5Ggt0QecjtuNiKNK', 'reciclador', 'El Tambo', TRUE, NOW()),
-('Ciudadano Piloto (Demo)', 'ciudadano@example.com', '$2a$10$f4pS7NcAzOPvJQpzLj6iFuKLoyuIDRct4MoAk5Ggt0QecjtuNiKNK', 'ciudadano', 'El Tambo', TRUE, NOW())
-ON CONFLICT (email) DO NOTHING;
 
 INSERT INTO puntos_acopio (id, nombre, tipo, zona, direccion, referencia, horario, telefono, responsable, fuente_publica, descripcion, estado, fecha_ultima_verificacion, lat, lng) VALUES
 (1, 'MAR S.R.L. – Planta La Cantuta', 'Empresa Operadora (EO-RS-0004-18-110106)', 'El Tambo', 'Av. La Cantuta N.° 857', 'Sector La Cantuta, El Tambo (RUC 20486952998)', 'Lunes a Sábado · 8:00 a 17:00', 'Consultar canal institucional', 'MAR S.R.L.', 'Registro Autoritativo EO-RS MINAM / PEI MPH 2024–2029', 'Operador formalizado para recolección, transporte y comercialización de papel, cartón, plásticos y chatarra.', 'ver', '2026-12-01', -12.0497, -75.2220),

@@ -41,6 +41,23 @@ router.post('/', requireAuth, async (req, res, next) => {
     }
 
     const { puntoId, materialId, kg, fecha } = parsed.data
+
+    const puntoRes = await query('SELECT id, estado FROM puntos_acopio WHERE id = $1', [puntoId])
+    if (puntoRes.rowCount === 0) {
+      return res.status(404).json({ error: 'Punto de acopio no encontrado.' })
+    }
+    if (puntoRes.rows[0].estado === 'off') {
+      return res.status(400).json({ error: 'El punto seleccionado está temporalmente desactivado.' })
+    }
+
+    const aceptaRes = await query(
+      'SELECT 1 FROM punto_material WHERE punto_id = $1 AND material_id = $2',
+      [puntoId, materialId]
+    )
+    if (aceptaRes.rowCount === 0) {
+      return res.status(400).json({ error: 'El punto seleccionado no recibe ese tipo de material.' })
+    }
+
     const matRes = await query('SELECT nombre, co2_factor::float AS factor FROM materiales WHERE id = $1', [materialId])
     if (matRes.rowCount === 0) {
       return res.status(400).json({ error: 'Material no válido.' })

@@ -1,51 +1,70 @@
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
+import { api } from '../services/api'
 import { Campo, Logo } from '../components/Ui'
-import { IconEscudo, IconCheck, IconUser } from '../components/Icons'
+
+const API_ACTIVA = Boolean(import.meta.env.VITE_API_URL)
 
 export default function Login() {
   const { usuario, setUsuario, notificar } = useApp()
   const navigate = useNavigate()
 
   const [tabAuth, setTabAuth] = useState('login') // 'login' | 'registro'
-  const [loginEmail, setLoginEmail] = useState('ciudadano@example.com')
-  const [loginPass, setLoginPass] = useState('eco2026huancayo')
+  const [loginEmail, setLoginEmail] = useState('')
+  const [loginPass, setLoginPass] = useState('')
+  const [cargando, setCargando] = useState(false)
 
   const [regNombre, setRegNombre] = useState('')
   const [regEmail, setRegEmail] = useState('')
   const [regZona, setRegZona] = useState('El Tambo')
-  const [regRol, setRegRol] = useState('ciudadano')
   const [regPass, setRegPass] = useState('')
   const [regConsent, setRegConsent] = useState(false)
 
-  // Si ya está autenticado, redirigir de forma declarativa a su cuenta
   if (usuario) {
     return <Navigate to="/cuenta" replace />
   }
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault()
+    if (API_ACTIVA) {
+      setCargando(true)
+      try {
+        const res = await api.login({ email: loginEmail.trim(), password: loginPass })
+        localStorage.setItem('ecored_token', res.token)
+        setUsuario(res.usuario)
+        notificar('Has iniciado sesión en EcoRed.', 'success')
+        navigate(res.usuario.rol === 'admin' ? '/admin' : '/cuenta')
+      } catch (err) {
+        notificar(err.message || 'No se pudo iniciar sesión.', 'warning')
+      } finally {
+        setCargando(false)
+      }
+      return
+    }
+
+    // Modo maqueta estática sin backend: nunca escalar a admin por correo
     setUsuario({
       id: Date.now(),
-      nombre: loginEmail.includes('admin') ? 'Administrador EcoRed' : 'Ciudadano Huancayo',
-      email: loginEmail,
-      rol: loginEmail.includes('admin') ? 'admin' : 'ciudadano',
+      nombre: 'Ciudadano Piloto (Demo)',
+      email: loginEmail.trim() || 'ciudadano@example.com',
+      rol: 'ciudadano',
       zona: 'El Tambo'
     })
-    notificar('Has iniciado sesión en EcoRed.', 'success')
+    notificar('Sesión de demostración iniciada como Ciudadano.', 'success')
     navigate('/cuenta')
   }
 
   const handleAccesoRapido = (rol) => {
+    if (API_ACTIVA) return
     if (rol === 'admin') {
       setUsuario({
         id: 101,
-        nombre: 'Administrador EcoRed',
+        nombre: 'Administrador EcoRed (Demo)',
         email: 'admin@example.com',
         rol: 'admin'
       })
-      notificar('Ingresaste como Administrador.', 'success')
+      notificar('Ingresaste en modo demostración como Administrador.', 'success')
       navigate('/admin')
     } else if (rol === 'reciclador') {
       setUsuario({
@@ -54,7 +73,7 @@ export default function Login() {
         email: 'reciclador@example.com',
         rol: 'reciclador'
       })
-      notificar('Ingresaste como Responsable de Punto de Acopio.', 'success')
+      notificar('Ingresaste en modo demostración como Responsable de Punto.', 'success')
       navigate('/cuenta')
     } else {
       setUsuario({
@@ -64,25 +83,48 @@ export default function Login() {
         rol: 'ciudadano',
         zona: 'El Tambo'
       })
-      notificar('Ingresaste como Ciudadano.', 'success')
+      notificar('Ingresaste en modo demostración como Ciudadano.', 'success')
       navigate('/cuenta')
     }
   }
 
-  const handleRegistro = (e) => {
+  const handleRegistro = async (e) => {
     e.preventDefault()
     if (!regConsent) {
       notificar('Debes aceptar la política de tratamiento de datos personales.', 'warning')
       return
     }
+
+    if (API_ACTIVA) {
+      setCargando(true)
+      try {
+        const res = await api.register({
+          nombre: regNombre.trim(),
+          email: regEmail.trim(),
+          password: regPass,
+          zona: regZona,
+          consentimientoDatos: true
+        })
+        localStorage.setItem('ecored_token', res.token)
+        setUsuario(res.usuario)
+        notificar('Cuenta creada exitosamente.', 'success')
+        navigate('/cuenta')
+      } catch (err) {
+        notificar(err.message || 'No se pudo completar el registro.', 'warning')
+      } finally {
+        setCargando(false)
+      }
+      return
+    }
+
     setUsuario({
       id: Date.now(),
       nombre: regNombre.trim(),
       email: regEmail.trim(),
-      rol: regRol,
+      rol: 'ciudadano',
       zona: regZona
     })
-    notificar('Cuenta creada exitosamente.', 'success')
+    notificar('Cuenta creada en modo demostración.', 'success')
     navigate('/cuenta')
   }
 
@@ -147,39 +189,41 @@ export default function Login() {
               />
             </Campo>
 
-            <button type="submit" className="btn w-full !py-3 text-xs font-bold">
-              Ingresar
+            <button type="submit" disabled={cargando} className="btn w-full !py-3 text-xs font-bold disabled:opacity-60">
+              {cargando ? 'Validando...' : 'Ingresar'}
             </button>
 
-            {/* Accesos de prueba rápidos */}
-            <div className="pt-4 border-t border-ln space-y-2">
-              <p className="text-[11px] font-bold text-mut text-center uppercase tracking-wider">
-                Ingreso rápido para demostración:
-              </p>
-              <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleAccesoRapido('ciudadano')}
-                  className="p-2 rounded-2xl bg-sf hover:bg-white text-ink border border-ln text-[11px] font-bold text-center transition"
-                >
-                  Ciudadano
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAccesoRapido('reciclador')}
-                  className="p-2 rounded-2xl bg-sf hover:bg-white text-ink border border-ln text-[11px] font-bold text-center transition"
-                >
-                  Reciclador
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAccesoRapido('admin')}
-                  className="p-2 rounded-2xl bg-pri text-prt text-[11px] font-bold text-center hover:brightness-110 transition shadow-xs"
-                >
-                  Admin
-                </button>
+            {/* Accesos rápidos disponibles únicamente en modo maqueta estática sin backend */}
+            {!API_ACTIVA && (
+              <div className="pt-4 border-t border-ln space-y-2">
+                <p className="text-[11px] font-bold text-mut text-center uppercase tracking-wider">
+                  Ingreso rápido para demostración:
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleAccesoRapido('ciudadano')}
+                    className="p-2 rounded-2xl bg-sf hover:bg-white text-ink border border-ln text-[11px] font-bold text-center transition"
+                  >
+                    Ciudadano
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAccesoRapido('reciclador')}
+                    className="p-2 rounded-2xl bg-sf hover:bg-white text-ink border border-ln text-[11px] font-bold text-center transition"
+                  >
+                    Reciclador
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAccesoRapido('admin')}
+                    className="p-2 rounded-2xl bg-pri text-prt text-[11px] font-bold text-center hover:brightness-110 transition shadow-xs"
+                  >
+                    Admin
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </form>
         ) : (
           <form onSubmit={handleRegistro} className="space-y-4">
@@ -205,31 +249,18 @@ export default function Login() {
               />
             </Campo>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <Campo label="Zona / Distrito" required>
-                <select
-                  value={regZona}
-                  onChange={(e) => setRegZona(e.target.value)}
-                  className="inp text-xs font-medium"
-                >
-                  <option value="Huancayo Centro">Huancayo Centro</option>
-                  <option value="El Tambo">El Tambo</option>
-                  <option value="Chilca">Chilca</option>
-                  <option value="San Carlos">San Carlos</option>
-                </select>
-              </Campo>
-
-              <Campo label="Tipo de perfil" required>
-                <select
-                  value={regRol}
-                  onChange={(e) => setRegRol(e.target.value)}
-                  className="inp text-xs font-medium"
-                >
-                  <option value="ciudadano">Ciudadano</option>
-                  <option value="reciclador">Reciclador / Acopio</option>
-                </select>
-              </Campo>
-            </div>
+            <Campo label="Zona / Distrito" required>
+              <select
+                value={regZona}
+                onChange={(e) => setRegZona(e.target.value)}
+                className="inp text-xs font-medium"
+              >
+                <option value="Huancayo Centro">Huancayo Centro</option>
+                <option value="El Tambo">El Tambo</option>
+                <option value="Chilca">Chilca</option>
+                <option value="San Carlos">San Carlos</option>
+              </select>
+            </Campo>
 
             <Campo label="Contraseña (mín. 8 caracteres)" required>
               <input
@@ -262,8 +293,8 @@ export default function Login() {
               </label>
             </div>
 
-            <button type="submit" className="btn w-full !py-3 text-xs font-bold">
-              Registrar Cuenta
+            <button type="submit" disabled={cargando} className="btn w-full !py-3 text-xs font-bold disabled:opacity-60">
+              {cargando ? 'Registrando...' : 'Registrar Cuenta'}
             </button>
           </form>
         )}

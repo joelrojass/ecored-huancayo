@@ -60,7 +60,7 @@ router.get('/metrics', async (_req, res, next) => {
         FROM puntos_acopio
       `),
       query("SELECT COUNT(*)::int AS abiertos FROM reportes WHERE estado = 'pendiente'"),
-      query('SELECT COUNT(*)::int AS total_entregas, COALESCE(SUM(kg), 0)::float AS total_kg, COALESCE(SUM(co2_evitado_kg), 0)::float AS total_co2 FROM entregas'),
+      query("SELECT COUNT(*)::int AS total_entregas, COALESCE(SUM(kg), 0)::float AS total_kg, COALESCE(SUM(co2_evitado_kg), 0)::float AS total_co2 FROM entregas WHERE estado <> 'cancelada'"),
       query(`
         SELECT pm.material_id AS material, COUNT(DISTINCT pm.punto_id)::int AS puntos
         FROM punto_material pm

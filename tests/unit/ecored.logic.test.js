@@ -1,7 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it, expect } from 'vitest'
-import bcrypt from 'bcryptjs'
 import { aplicarDegradacionVencidos } from '../../frontend/src/context/AppContext.jsx'
 import { MATERIALES, METODOLOGIA_CO2 } from '../../frontend/src/data/materiales.js'
 import { PUNTOS_DEMO } from '../../frontend/src/data/puntos.js'
@@ -13,7 +12,7 @@ function formatPE(dateObj) {
   return `${dd}/${mm}/${yyyy}`
 }
 
-describe('Reglas de negocio y datos EcoRed Huancayo', () => {
+describe('Reglas de negocio y seguridad EcoRed Huancayo', () => {
   it('FCE-B02: degrada automáticamente puntos verificados hace más de 30 días', () => {
     const hace45Dias = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000)
     const hace5Dias = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000)
@@ -54,11 +53,9 @@ describe('Reglas de negocio y datos EcoRed Huancayo', () => {
     }
   })
 
-  it('Seguridad: el hash bcryptjs de backend/db/seed.sql corresponde a la clave de demo', async () => {
+  it('Seguridad: backend/db/seed.sql no contiene usuarios, contraseñas ni hashes embebidos', () => {
     const seedSql = fs.readFileSync(path.resolve(process.cwd(), 'backend/db/seed.sql'), 'utf8')
-    const match = seedSql.match(/'admin@example\.com',\s*'([^']+)'/)
-    expect(match).not.toBeNull()
-    const ok = await bcrypt.compare('eco2026huancayo', match[1])
-    expect(ok).toBe(true)
+    expect(seedSql).not.toMatch(/INSERT\s+INTO\s+usuarios/i)
+    expect(seedSql).not.toMatch(/\$2[aby]\$\d{2}\$/)
   })
 })

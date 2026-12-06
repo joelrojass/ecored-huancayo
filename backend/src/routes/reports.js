@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { query } from '../config/db.js'
-import { optionalAuth } from '../middleware/auth.js'
+import { requireAuth } from '../middleware/auth.js'
 
 const router = Router()
 
@@ -11,7 +11,7 @@ const createReportSchema = z.object({
   detalle: z.string().trim().max(500).optional().default('Sin observaciones adicionales')
 })
 
-router.post('/', optionalAuth, async (req, res, next) => {
+router.post('/', requireAuth, async (req, res, next) => {
   try {
     const parsed = createReportSchema.safeParse(req.body)
     if (!parsed.success) {
@@ -19,13 +19,25 @@ router.post('/', optionalAuth, async (req, res, next) => {
     }
 
     const { puntoId, motivo, detalle } = parsed.data
-    const reportadoPor = req.user?.nombre || 'Ciudadano anónimo'
+    const puntoRes = await query("SELECT id FROM puntos_acopio WHERE id = $1 AND estado <> 'off'", [puntoId])
+    if (puntoRes.rowCount === 0) {
+      return res.status(404).json({ error: 'Punto de acopio no encontrado o inactivo.' })
+    }
 
+    const dupRes = await query(
+      "SELECT id FROM reportes WHERE punto_id = $1 AND usuario_id = $2 AND estado = 'pendiente'",
+      [puntoId, req.user.id]
+    )
+    if (dupRes.rowCount > 0) {
+      return res.status(409).json({ error: 'Ya tienes un reporte pendiente de revisión para este punto.' })
+    }
+
+    const reportadoPor = req.user.nombre || 'Ciudadano registrado'
     const { rows } = await query(
       `INSERT INTO reportes (usuario_id, punto_id, motivo, detalle, reportado_por, estado)
        VALUES ($1, $2, $3, $4, $5, 'pendiente')
        RETURNING id, punto_id AS "puntoId", motivo, detalle, TO_CHAR(fecha, 'DD/MM/YYYY') AS fecha, reportado_por AS "reportadoPor"`,
-      [req.user?.id || null, puntoId, motivo, detalle, reportadoPor]
+      [req.user.id, puntoId, motivo, detalle, reportadoPor]
     )
 
     // Reflejar inmediatamente el estado reportado en la ficha pública (FCE-B02)

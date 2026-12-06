@@ -45,7 +45,7 @@
       "get": { "summary": "Catálogo de materiales y factores de mitigación CO₂", "responses": { "200": { "description": "Lista de materiales" } } }
     },
     "/reports": {
-      "post": { "summary": "Reportar información incorrecta o desactualizada", "responses": { "201": { "description": "Reporte registrado" } } }
+      "post": { "summary": "Reportar información incorrecta o desactualizada (requiere sesión)", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Reporte registrado" }, "409": { "description": "Reporte pendiente duplicado" } } }
     },
     "/deliveries": {
       "post": { "summary": "Registrar entrega reciclable", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Entrega registrada" } } }
