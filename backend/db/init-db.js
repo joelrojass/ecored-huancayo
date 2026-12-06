@@ -13,6 +13,19 @@ async function run() {
   await pool.query(schema)
   await pool.query(seed)
 
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase()
+  const adminPass = process.env.ADMIN_PASSWORD
+  if (adminEmail && adminPass && adminPass.length >= 12) {
+    const adminHash = await bcrypt.hash(adminPass, 10)
+    await pool.query(
+      `INSERT INTO usuarios (nombre, email, password_hash, rol, zona, consentimiento_datos, fecha_consentimiento)
+       VALUES ('Administrador EcoRed', $1, $2, 'admin', 'Huancayo Centro', TRUE, NOW())
+       ON CONFLICT (email) DO NOTHING`,
+      [adminEmail, adminHash]
+    )
+    console.log('Administrador inicial garantizado en PostgreSQL.')
+  }
+
   const demoPass = process.env.SEED_DEMO_PASSWORD
   if (demoPass && demoPass.length >= 8) {
     const hash = await bcrypt.hash(demoPass, 10)
@@ -25,7 +38,7 @@ async function run() {
       await pool.query(
         `INSERT INTO usuarios (nombre, email, password_hash, rol, zona, consentimiento_datos, fecha_consentimiento)
          VALUES ($1, $2, $3, $4, 'El Tambo', TRUE, NOW())
-         ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, rol = EXCLUDED.rol`,
+         ON CONFLICT (email) DO NOTHING`,
         [nombre, email, hash, rol]
       )
     }

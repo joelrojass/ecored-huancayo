@@ -4,12 +4,15 @@ import jwt from 'jsonwebtoken'
 
 let devEphemeralSecret = null
 
+const PLACEHOLDER_SECRET_RE = /(reemplazar|cambiar|dev_secret|example|changeme)/i
+
 function getJwtSecret() {
-  if (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 16) {
-    return process.env.JWT_SECRET
+  const secret = process.env.JWT_SECRET?.trim()
+  if (secret && secret.length >= 16 && !PLACEHOLDER_SECRET_RE.test(secret)) {
+    return secret
   }
   if (process.env.NODE_ENV === 'production') {
-    throw new Error('JWT_SECRET es obligatorio en producción (mínimo 16 caracteres).')
+    throw new Error('JWT_SECRET válido es obligatorio en producción (mínimo 16 caracteres, no placeholder).')
   }
   if (!devEphemeralSecret) {
     devEphemeralSecret = crypto.randomBytes(32).toString('hex')
@@ -31,8 +34,14 @@ export function requireAuth(req, res, next) {
   if (!token) {
     return res.status(401).json({ error: 'Token de autenticación requerido.' })
   }
+  let secret
   try {
-    req.user = jwt.verify(token, getJwtSecret())
+    secret = getJwtSecret()
+  } catch (err) {
+    return next(err)
+  }
+  try {
+    req.user = jwt.verify(token, secret)
     return next()
   } catch {
     return res.status(401).json({ error: 'Sesión inválida o expirada.' })
@@ -43,8 +52,14 @@ export function optionalAuth(req, _res, next) {
   const header = req.headers.authorization || ''
   const token = header.startsWith('Bearer ') ? header.slice(7) : null
   if (token) {
+    let secret
     try {
-      req.user = jwt.verify(token, getJwtSecret())
+      secret = getJwtSecret()
+    } catch (err) {
+      return next(err)
+    }
+    try {
+      req.user = jwt.verify(token, secret)
     } catch {
       req.user = null
     }

@@ -97,6 +97,10 @@ export function AppProvider({ children }) {
 
   const [usuario, setUsuarioState] = useState(() => {
     try {
+      if (API_ACTIVA && !localStorage.getItem('ecored_token')) {
+        localStorage.removeItem('ecored_usuario_v3')
+        return null
+      }
       const s = localStorage.getItem('ecored_usuario_v3')
       return s ? JSON.parse(s) : null
     } catch {
@@ -139,7 +143,14 @@ export function AppProvider({ children }) {
           setPuntos(aplicarDegradacionVencidos(remotos))
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelado) {
+          notificar(
+            'No se pudo conectar con la API de EcoRed; mostrando catálogo local de respaldo.',
+            'warning'
+          )
+        }
+      })
     return () => {
       cancelado = true
     }
@@ -158,7 +169,11 @@ export function AppProvider({ children }) {
           setEntregas(remotas)
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelado) {
+          notificar('No se pudo sincronizar tu historial de entregas.', 'warning')
+        }
+      })
     if (usuario.rol === 'admin') {
       api
         .getReportes()
@@ -167,7 +182,11 @@ export function AppProvider({ children }) {
             setReportes(reps)
           }
         })
-        .catch(() => {})
+        .catch(() => {
+          if (!cancelado) {
+            notificar('No se pudieron cargar los reportes pendientes.', 'warning')
+          }
+        })
     }
     return () => {
       cancelado = true
@@ -207,6 +226,21 @@ export function AppProvider({ children }) {
     setAviso({ mensaje, tipo })
     setTimeout(() => setAviso(null), 3200)
   }, [])
+
+  useEffect(() => {
+    if (!API_ACTIVA) return
+    try {
+      if (localStorage.getItem('ecored_usuario_v3') && !localStorage.getItem('ecored_token')) {
+        setUsuario(null)
+      }
+    } catch {}
+    const onUnauthorized = () => {
+      setUsuario(null)
+      notificar('Tu sesión expiró. Inicia sesión nuevamente.', 'warning')
+    }
+    window.addEventListener('ecored:unauthorized', onUnauthorized)
+    return () => window.removeEventListener('ecored:unauthorized', onUnauthorized)
+  }, [setUsuario, notificar])
 
   const cambiarEstadoPunto = async (id, nuevoEstado) => {
     if (API_ACTIVA) {
@@ -365,15 +399,35 @@ export function AppProvider({ children }) {
   const atenderReporte = async (id) => {
     if (API_ACTIVA) {
       try {
-        await api.atenderReporte(id)
+        const res = await api.atenderReporte(id)
         setReportes((prev) => prev.filter((r) => r.id !== id))
+        if (res?.puntoId && res?.puntoEstado) {
+          setPuntos((prev) =>
+            prev.map((p) => (p.id === res.puntoId ? { ...p, estado: res.puntoEstado } : p))
+          )
+        }
         notificar('Reporte atendido y cerrado por el administrador.', 'info')
       } catch (err) {
         notificar(err.message || 'No se pudo cerrar el reporte.', 'warning')
       }
       return
     }
+    const objetivo = reportes.find((r) => r.id === id)
+    const quedanPendientes =
+      objetivo && reportes.some((r) => r.id !== id && r.puntoId === objetivo.puntoId)
     setReportes((prev) => prev.filter((r) => r.id !== id))
+    if (objetivo && !quedanPendientes) {
+      setPuntos((prev) =>
+        prev.map((p) => {
+          if (p.id !== objetivo.puntoId || p.estado !== 'rep') return p
+          const fechaVerif = parseFechaPE(p.verificado)
+          const vigente =
+            fechaVerif &&
+            Math.floor((new Date() - fechaVerif) / (1000 * 60 * 60 * 24)) <= DIAS_VIGENCIA_VERIFICACION
+          return { ...p, estado: vigente ? 'ver' : 'pen' }
+        })
+      )
+    }
     notificar('Reporte atendido y cerrado por el administrador.', 'info')
   }
 

@@ -21,7 +21,12 @@ async function request(path, options = {}) {
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    throw new Error(data.error || `Error HTTP ${res.status}`)
+    if (res.status === 401 && !path.startsWith('/auth/') && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ecored:unauthorized'))
+    }
+    const err = new Error(data.error || `Error HTTP ${res.status}`)
+    err.status = res.status
+    throw err
   }
   return data
 }

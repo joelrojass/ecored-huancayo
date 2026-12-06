@@ -9,6 +9,22 @@ const router = Router()
 // Hash sintético precomputado solo para igualar tiempo de respuesta cuando el correo no existe
 const DUMMY_BCRYPT_HASH = '$2a$10$CwTycUXWue0Thq9StjUM0uJ8l4F2o7Q8A3r4vG0hQ2w1uF8tO4zC2'
 
+const LOGIN_WINDOW_MS = 15 * 60 * 1000
+const LOGIN_MAX_ATTEMPTS = 15
+const loginAttempts = new Map()
+
+function pruneLoginAttempts(now) {
+  if (loginAttempts.size <= 1000) return
+  for (const [key, entry] of loginAttempts.entries()) {
+    if (entry.resetAt <= now) loginAttempts.delete(key)
+  }
+  while (loginAttempts.size > 1000) {
+    const oldestKey = loginAttempts.keys().next().value
+    if (oldestKey === undefined) break
+    loginAttempts.delete(oldestKey)
+  }
+}
+
 const registerSchema = z.object({
   nombre: z.string().trim().min(2).max(120),
   email: z.string().trim().email().max(160),
@@ -62,17 +78,35 @@ router.post('/login', async (req, res, next) => {
     }
 
     const { email, password } = parsed.data
+    const normalizedEmail = email.toLowerCase()
+    const clientKey = `${req.ip || 'unknown'}:${normalizedEmail}`
+    const now = Date.now()
+    const existing = loginAttempts.get(clientKey)
+    if (existing) {
+      if (existing.resetAt <= now) {
+        loginAttempts.delete(clientKey)
+      } else if (existing.count >= LOGIN_MAX_ATTEMPTS) {
+        return res.status(429).json({ error: 'Demasiados intentos fallidos. Intenta nuevamente en 15 minutos.' })
+      }
+    }
+
     const { rows } = await query(
       'SELECT id, nombre, email, password_hash, rol, zona FROM usuarios WHERE email = $1',
-      [email.toLowerCase()]
+      [normalizedEmail]
     )
 
     const user = rows[0]
     const ok = await bcrypt.compare(password, user ? user.password_hash : DUMMY_BCRYPT_HASH)
     if (!user || !ok) {
+      const current = loginAttempts.get(clientKey)
+      const count = current && current.resetAt > now ? current.count + 1 : 1
+      const resetAt = current && current.resetAt > now ? current.resetAt : now + LOGIN_WINDOW_MS
+      loginAttempts.set(clientKey, { count, resetAt })
+      pruneLoginAttempts(now)
       return res.status(401).json({ error: 'Credenciales incorrectas.' })
     }
 
+    loginAttempts.delete(clientKey)
     const payload = { id: user.id, nombre: user.nombre, email: user.email, rol: user.rol, zona: user.zona }
     return res.json({ usuario: payload, token: signToken(payload) })
   } catch (err) {

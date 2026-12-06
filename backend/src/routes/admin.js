@@ -33,13 +33,33 @@ router.patch('/reports/:id', async (req, res, next) => {
       `UPDATE reportes
        SET estado = 'atendido', atendido_en = NOW()
        WHERE id = $1
-       RETURNING id, estado, atendido_en AS "atendidoEn"`,
+       RETURNING id, punto_id AS "puntoId", estado, atendido_en AS "atendidoEn"`,
       [id]
     )
     if (rowCount === 0) {
       return res.status(404).json({ error: 'Reporte no encontrado.' })
     }
-    return res.json(rows[0])
+
+    const { puntoId } = rows[0]
+    const pendRes = await query(
+      "SELECT COUNT(*)::int AS pendientes FROM reportes WHERE punto_id = $1 AND estado = 'pendiente'",
+      [puntoId]
+    )
+    let puntoEstado = null
+    if (pendRes.rows[0].pendientes === 0) {
+      const restored = await query(
+        `UPDATE puntos_acopio
+         SET estado = CASE
+           WHEN fecha_ultima_verificacion IS NOT NULL AND (CURRENT_DATE - fecha_ultima_verificacion) <= 30
+           THEN 'ver' ELSE 'pen'
+         END
+         WHERE id = $1 AND estado = 'rep'
+         RETURNING estado`,
+        [puntoId]
+      )
+      puntoEstado = restored.rows[0]?.estado || null
+    }
+    return res.json({ ...rows[0], puntoEstado })
   } catch (err) {
     return next(err)
   }

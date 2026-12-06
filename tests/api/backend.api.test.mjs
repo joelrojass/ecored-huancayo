@@ -105,6 +105,7 @@ async function run() {
   const rMet = await req('/admin/metrics', { headers: { Authorization: `Bearer ${adminToken}` } })
   assert.equal(rMet.status, 200)
   assert.equal(rMet.body.puntos.activos, 10)
+  assert.ok(rMet.body.puntos.verificados_vigentes >= 8)
   console.log('7. GET /api/admin/metrics RBAC (ciudadano=403, admin=200) -> OK')
 
   // 8. Reportes: requiere auth (401), crea reporte (201) y bloquea duplicado abierto (409)
@@ -163,6 +164,31 @@ async function run() {
   assert.equal(rAdmRep.status, 200)
   assert.ok(rAdmRep.body.every((x) => x.puntoId !== 1))
   console.log('10. PATCH /api/points/1/status (admin=ver) -> OK')
+
+  // 10b. Cerrar reporte en admin restaura estado del punto desde 'rep' a 'ver' cuando no quedan pendientes
+  const rRep2 = await req('/reports', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${ciuToken}` },
+    body: JSON.stringify({ puntoId: 2, motivo: 'Verificacion cierre', detalle: 'Prueba restauracion estado' })
+  })
+  assert.equal(rRep2.status, 201)
+
+  const rAdmRep2 = await req('/admin/reports', { headers: { Authorization: `Bearer ${adminToken}` } })
+  assert.equal(rAdmRep2.status, 200)
+  const repPunto2 = rAdmRep2.body.find((x) => x.puntoId === 2)
+  assert.ok(repPunto2)
+
+  const rClose2 = await req(`/admin/reports/${repPunto2.id}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${adminToken}` }
+  })
+  assert.equal(rClose2.status, 200)
+  assert.equal(rClose2.body.puntoEstado, 'ver')
+
+  const rP2 = await req('/points/2')
+  assert.equal(rP2.status, 200)
+  assert.equal(rP2.body.estado, 'ver')
+  console.log('10b. PATCH /api/admin/reports/:id auto-restaura punto 2 (rep -> ver) -> OK')
 
   // 11. Entregas: valida compatibilidad punto_material (400 si punto 5 solo recibe raee) + registro válido (201)
   const rDelBadMat = await req('/deliveries', {
