@@ -21,6 +21,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const openapiDoc = JSON.parse(fs.readFileSync(path.join(__dirname, 'docs/openapi.json'), 'utf8'))
 
 const app = express()
+app.set('trust proxy', 1)
 const PORT = Number(process.env.PORT || 4000)
 
 const DEV_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:4173']

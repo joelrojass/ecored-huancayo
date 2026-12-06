@@ -1,9 +1,25 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { query } from '../config/db.js'
-import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js'
+import { requireAuth, requireRole } from '../middleware/auth.js'
 
 const router = Router()
+
+const PROPOSAL_WINDOW_MS = 60 * 60 * 1000
+const PROPOSAL_MAX_ATTEMPTS = 10
+const proposalAttempts = new Map()
+
+function pruneProposalAttempts(now) {
+  if (proposalAttempts.size <= 1000) return
+  for (const [key, entry] of proposalAttempts.entries()) {
+    if (entry.resetAt <= now) proposalAttempts.delete(key)
+  }
+  while (proposalAttempts.size > 1000) {
+    const oldestKey = proposalAttempts.keys().next().value
+    if (oldestKey === undefined) break
+    proposalAttempts.delete(oldestKey)
+  }
+}
 
 const createPointSchema = z.object({
   nombre: z.string().trim().min(3).max(180),
@@ -132,8 +148,19 @@ router.get('/:id', async (req, res, next) => {
   }
 })
 
-router.post('/', optionalAuth, async (req, res, next) => {
+router.post('/', requireAuth, async (req, res, next) => {
   try {
+    const userKey = String(req.user.id)
+    const now = Date.now()
+    const current = proposalAttempts.get(userKey)
+    if (current) {
+      if (current.resetAt <= now) {
+        proposalAttempts.delete(userKey)
+      } else if (current.count >= PROPOSAL_MAX_ATTEMPTS) {
+        return res.status(429).json({ error: 'Has alcanzado el límite temporal de propuestas de puntos. Intenta nuevamente más tarde.' })
+      }
+    }
+
     const parsed = createPointSchema.safeParse(req.body)
     if (!parsed.success) {
       return res.status(400).json({ error: 'Datos de propuesta inválidos.', detalles: parsed.error.flatten() })
@@ -147,9 +174,13 @@ router.post('/', optionalAuth, async (req, res, next) => {
       [
         d.nombre, d.tipo, d.zona, d.direccion, d.referencia,
         d.horario, d.telefono, d.responsable, d.descripcion,
-        d.lat, d.lng, req.user?.id || null
+        d.lat, d.lng, req.user.id
       ]
     )
+    const count = current && current.resetAt > now ? current.count + 1 : 1
+    const resetAt = current && current.resetAt > now ? current.resetAt : now + PROPOSAL_WINDOW_MS
+    proposalAttempts.set(userKey, { count, resetAt })
+    pruneProposalAttempts(now)
     const puntoId = rows[0].id
 
     for (const mat of d.materiales) {

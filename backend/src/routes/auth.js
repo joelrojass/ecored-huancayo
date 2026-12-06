@@ -13,16 +13,28 @@ const LOGIN_WINDOW_MS = 15 * 60 * 1000
 const LOGIN_MAX_ATTEMPTS = 15
 const loginAttempts = new Map()
 
-function pruneLoginAttempts(now) {
-  if (loginAttempts.size <= 1000) return
-  for (const [key, entry] of loginAttempts.entries()) {
-    if (entry.resetAt <= now) loginAttempts.delete(key)
+const REGISTER_WINDOW_MS = 60 * 60 * 1000
+const REGISTER_MAX_ATTEMPTS = 10
+const registerAttempts = new Map()
+
+function pruneAttemptsMap(attemptsMap, now) {
+  if (attemptsMap.size <= 1000) return
+  for (const [key, entry] of attemptsMap.entries()) {
+    if (entry.resetAt <= now) attemptsMap.delete(key)
   }
-  while (loginAttempts.size > 1000) {
-    const oldestKey = loginAttempts.keys().next().value
+  while (attemptsMap.size > 1000) {
+    const oldestKey = attemptsMap.keys().next().value
     if (oldestKey === undefined) break
-    loginAttempts.delete(oldestKey)
+    attemptsMap.delete(oldestKey)
   }
+}
+
+function recordWindowHit(attemptsMap, key, windowMs, now) {
+  const current = attemptsMap.get(key)
+  const count = current && current.resetAt > now ? current.count + 1 : 1
+  const resetAt = current && current.resetAt > now ? current.resetAt : now + windowMs
+  attemptsMap.set(key, { count, resetAt })
+  pruneAttemptsMap(attemptsMap, now)
 }
 
 const registerSchema = z.object({
@@ -42,6 +54,18 @@ const loginSchema = z.object({
 
 router.post('/register', async (req, res, next) => {
   try {
+    const ipKey = req.ip || 'unknown'
+    const now = Date.now()
+    const regEntry = registerAttempts.get(ipKey)
+    if (regEntry) {
+      if (regEntry.resetAt <= now) {
+        registerAttempts.delete(ipKey)
+      } else if (regEntry.count >= REGISTER_MAX_ATTEMPTS) {
+        return res.status(429).json({ error: 'Límite temporal de registros alcanzado. Intenta nuevamente en una hora.' })
+      }
+    }
+    recordWindowHit(registerAttempts, ipKey, REGISTER_WINDOW_MS, now)
+
     const parsed = registerSchema.safeParse(req.body)
     if (!parsed.success) {
       return res.status(400).json({ error: 'Datos de registro inválidos.', detalles: parsed.error.flatten() })
@@ -98,11 +122,7 @@ router.post('/login', async (req, res, next) => {
     const user = rows[0]
     const ok = await bcrypt.compare(password, user ? user.password_hash : DUMMY_BCRYPT_HASH)
     if (!user || !ok) {
-      const current = loginAttempts.get(clientKey)
-      const count = current && current.resetAt > now ? current.count + 1 : 1
-      const resetAt = current && current.resetAt > now ? current.resetAt : now + LOGIN_WINDOW_MS
-      loginAttempts.set(clientKey, { count, resetAt })
-      pruneLoginAttempts(now)
+      recordWindowHit(loginAttempts, clientKey, LOGIN_WINDOW_MS, now)
       return res.status(401).json({ error: 'Credenciales incorrectas.' })
     }
 

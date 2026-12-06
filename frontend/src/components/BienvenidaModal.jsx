@@ -19,6 +19,7 @@ export default function BienvenidaModal({ abierto, onClose }) {
     <div
       role="dialog"
       aria-modal="true"
+      aria-labelledby="bienvenida-titulo"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-md animate-fadeIn"
       onClick={handleCerrar}
     >
@@ -49,7 +50,7 @@ export default function BienvenidaModal({ abierto, onClose }) {
 
         {/* Encabezado Editorial Limpio (Sin recuadro de distritos) */}
         <div className="pt-8 sm:pt-10 text-center space-y-2 relative z-10">
-          <h2 className="text-2xl sm:text-4xl font-black text-[#1A2810] tracking-tight leading-tight">
+          <h2 id="bienvenida-titulo" className="text-2xl sm:text-4xl font-black text-[#1A2810] tracking-tight leading-tight">
             ¡Bienvenido a EcoRed Huancayo!
           </h2>
 

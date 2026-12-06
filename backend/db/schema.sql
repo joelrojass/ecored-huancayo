@@ -108,3 +108,14 @@ CREATE TABLE IF NOT EXISTS encuestas_sus (
 CREATE INDEX IF NOT EXISTS idx_puntos_zona_estado ON puntos_acopio(zona, estado);
 CREATE INDEX IF NOT EXISTS idx_entregas_fecha ON entregas(fecha);
 CREATE INDEX IF NOT EXISTS idx_reportes_estado ON reportes(estado);
+
+-- Bloquear acceso directo mediante API pública (anon/authenticated) en Supabase PostgREST;
+-- el rol administrador de conexión desde el backend (postgres) omite RLS de forma nativa.
+ALTER TABLE usuarios ENABLE ROW LEVEL SECURITY;
+ALTER TABLE materiales ENABLE ROW LEVEL SECURITY;
+ALTER TABLE puntos_acopio ENABLE ROW LEVEL SECURITY;
+ALTER TABLE punto_material ENABLE ROW LEVEL SECURITY;
+ALTER TABLE entregas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE reportes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE resenas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE encuestas_sus ENABLE ROW LEVEL SECURITY;
