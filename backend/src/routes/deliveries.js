@@ -1,0 +1,67 @@
+import { Router } from 'express'
+import { z } from 'zod'
+import { query } from '../config/db.js'
+import { requireAuth } from '../middleware/auth.js'
+
+const router = Router()
+
+const createDeliverySchema = z.object({
+  puntoId: z.number().int().positive(),
+  materialId: z.enum(['pet', 'papel', 'vidrio', 'metal', 'raee']),
+  kg: z.number().positive().max(1000),
+  fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+})
+
+router.get('/mine', requireAuth, async (req, res, next) => {
+  try {
+    const { rows } = await query(
+      `SELECT
+        e.id, e.material_id AS material, m.nombre AS "materialNombre",
+        e.kg::float AS kg, e.co2_evitado_kg::float AS "co2EvitadoKg",
+        e.punto_id AS "puntoId", p.nombre AS "puntoNombre",
+        TO_CHAR(e.fecha, 'DD/MM/YYYY') AS fecha, e.estado
+       FROM entregas e
+       JOIN materiales m ON m.id = e.material_id
+       JOIN puntos_acopio p ON p.id = e.punto_id
+       WHERE e.usuario_id = $1
+       ORDER BY e.fecha DESC, e.id DESC`,
+      [req.user.id]
+    )
+    return res.json(rows)
+  } catch (err) {
+    return next(err)
+  }
+})
+
+router.post('/', requireAuth, async (req, res, next) => {
+  try {
+    const parsed = createDeliverySchema.safeParse(req.body)
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Datos de entrega inválidos.', detalles: parsed.error.flatten() })
+    }
+
+    const { puntoId, materialId, kg, fecha } = parsed.data
+    const matRes = await query('SELECT nombre, co2_factor::float AS factor FROM materiales WHERE id = $1', [materialId])
+    if (matRes.rowCount === 0) {
+      return res.status(400).json({ error: 'Material no válido.' })
+    }
+
+    const co2Evitado = Number((kg * matRes.rows[0].factor).toFixed(3))
+    const { rows } = await query(
+      `INSERT INTO entregas (usuario_id, punto_id, material_id, kg, co2_evitado_kg, fecha, estado)
+       VALUES ($1, $2, $3, $4, $5, COALESCE($6::date, CURRENT_DATE), 'completada')
+       RETURNING id, material_id AS material, kg::float AS kg, co2_evitado_kg::float AS "co2EvitadoKg",
+                 punto_id AS "puntoId", TO_CHAR(fecha, 'DD/MM/YYYY') AS fecha, estado`,
+      [req.user.id, puntoId, materialId, kg, co2Evitado, fecha || null]
+    )
+
+    return res.status(201).json({
+      ...rows[0],
+      materialNombre: matRes.rows[0].nombre
+    })
+  } catch (err) {
+    return next(err)
+  }
+})
+
+export default router

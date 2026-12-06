@@ -1,0 +1,120 @@
+@import 'leaflet/dist/leaflet.css';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #DEE5D6;
+  --sf: #D1DBC6;
+  --card: #EDF3E6;
+  --card-white: #FFFFFF;
+  --ink: #18250E;
+  --mut: #4F6041;
+  --pri: #1A2810;
+  --prt: #F3F7ED;
+  --acc: #386A20;
+  --lime: #BCD96E;
+  --ln: #C8D3BF;
+}
+
+body {
+  @apply bg-bg text-ink font-sans antialiased;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+@layer components {
+  .card {
+    @apply bg-card border border-ln rounded-3xl shadow-soft;
+    background-color: var(--card);
+  }
+
+  .card-white {
+    @apply bg-white border border-ln rounded-3xl shadow-soft;
+  }
+
+  .btn {
+    @apply bg-pri text-prt rounded-full px-5 py-2.5 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all duration-200 hover:brightness-110 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acc;
+  }
+
+  .btn-outline {
+    @apply border border-pri bg-transparent text-pri rounded-full px-5 py-2.5 font-bold text-sm inline-flex items-center justify-center gap-2 hover:bg-pri hover:text-prt transition-all duration-200 active:scale-[0.98];
+  }
+
+  .btn-accent {
+    @apply bg-acc text-white rounded-full px-5 py-2.5 font-bold text-sm inline-flex items-center justify-center gap-2 transition-all duration-200 hover:brightness-110 active:scale-[0.98];
+  }
+
+  .chip {
+    @apply border border-ln bg-white text-ink rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer transition-all duration-150 hover:border-ink flex items-center gap-1.5;
+  }
+
+  .chip-active {
+    @apply bg-pri text-prt border-pri shadow-sm hover:brightness-110;
+  }
+
+  .inp {
+    @apply w-full bg-white border border-ln rounded-2xl px-4 py-2.5 text-sm text-ink outline-none transition-all placeholder:text-mut focus:border-acc focus:ring-1 focus:ring-acc;
+  }
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ln);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--mut);
+}
+
+/* Leaflet maps custom pins */
+.leaflet-container {
+  font-family: inherit;
+  border-radius: 1.5rem;
+  z-index: 0;
+}
+
+.custom-map-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: white;
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 3px 10px rgba(24, 37, 14, 0.35);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  cursor: pointer;
+}
+
+.custom-map-pin:hover {
+  transform: scale(1.2);
+}
+
+.custom-map-pin.is-active {
+  transform: scale(1.35);
+  box-shadow: 0 0 0 4px rgba(56, 106, 32, 0.3), 0 4px 14px rgba(24, 37, 14, 0.4);
+}
+
+/* Micro-animations */
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.toast-anim {
+  animation: slideDown 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

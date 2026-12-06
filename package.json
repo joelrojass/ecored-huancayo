@@ -1,0 +1,21 @@
+{
+  "name": "ecored-huancayo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Plataforma web colaborativa para localizar puntos de acopio y orientar la entrega de residuos reciclables en Huancayo Metropolitano.",
+  "scripts": {
+    "build:frontend": "npm --prefix frontend run build",
+    "check:backend": "node --check backend/src/index.js backend/src/config/db.js backend/src/middleware/auth.js backend/src/routes/auth.js backend/src/routes/points.js backend/src/routes/materials.js backend/src/routes/reports.js backend/src/routes/deliveries.js backend/src/routes/admin.js backend/db/init-db.js",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test tests/e2e/smoke.spec.js --reporter=list",
+    "test:a11y": "playwright test tests/e2e/a11y.spec.js --reporter=list",
+    "test:qa": "npm run test:unit && playwright test --reporter=list"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@playwright/test": "^1.50.0",
+    "bcryptjs": "^2.4.3",
+    "vitest": "^2.1.8"
+  }
+}

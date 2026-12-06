@@ -1,0 +1,66 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "EcoRed Huancayo API",
+    "version": "1.0.0",
+    "description": "API REST para localización de puntos de acopio, verificación ciudadana y trazabilidad de entregas reciclables en Huancayo."
+  },
+  "servers": [
+    { "url": "/api", "description": "Servidor API" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": { "summary": "Estado de salud del servicio y BD", "responses": { "200": { "description": "Servicio operativo" } } }
+    },
+    "/auth/register": {
+      "post": { "summary": "Registrar usuario con consentimiento Ley N.° 29733", "responses": { "201": { "description": "Usuario creado" } } }
+    },
+    "/auth/login": {
+      "post": { "summary": "Iniciar sesión y obtener JWT", "responses": { "200": { "description": "Token emitido" } } }
+    },
+    "/points": {
+      "get": { "summary": "Listar puntos de acopio filtrados por material, zona o texto", "responses": { "200": { "description": "Lista de puntos" } } },
+      "post": { "summary": "Proponer nuevo punto de acopio (estado pendiente)", "responses": { "201": { "description": "Propuesta creada" } } }
+    },
+    "/points/{id}": {
+      "get": { "summary": "Detalle de un punto y reseñas moderadas", "responses": { "200": { "description": "Ficha completa" } } },
+      "patch": { "summary": "Actualizar ficha de un punto (reciclador pasa a estado pendiente; admin mantiene o actualiza)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Ficha actualizada" } } }
+    },
+    "/points/{id}/status": {
+      "patch": { "summary": "Cambiar estado de verificación (solo admin)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Estado actualizado" } } }
+    },
+    "/points/{id}/reviews": {
+      "post": { "summary": "Publicar reseña en un punto", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Reseña registrada" } } }
+    },
+    "/materials": {
+      "get": { "summary": "Catálogo de materiales y factores de mitigación CO₂", "responses": { "200": { "description": "Lista de materiales" } } }
+    },
+    "/reports": {
+      "post": { "summary": "Reportar información incorrecta o desactualizada", "responses": { "201": { "description": "Reporte registrado" } } }
+    },
+    "/deliveries": {
+      "post": { "summary": "Registrar entrega reciclable", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Entrega registrada" } } }
+    },
+    "/deliveries/mine": {
+      "get": { "summary": "Consultar historial propio de entregas", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Historial del usuario" } } }
+    },
+    "/admin/reports": {
+      "get": { "summary": "Listar reportes pendientes (solo admin)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Reportes pendientes" } } }
+    },
+    "/admin/reports/{id}": {
+      "patch": { "summary": "Marcar reporte como atendido (solo admin)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Reporte atendido" } } }
+    },
+    "/admin/metrics": {
+      "get": { "summary": "Indicadores agregados de puntos, entregas y materiales (solo admin)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "KPIs del sistema" } } }
+    }
+  }
+}

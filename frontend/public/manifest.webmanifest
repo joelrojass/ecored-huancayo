@@ -1,0 +1,17 @@
+{
+  "name": "EcoRed Huancayo",
+  "short_name": "EcoRed",
+  "description": "Plataforma web colaborativa para localizar puntos de acopio y orientar la entrega de residuos reciclables en Huancayo.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#EEF2E6",
+  "theme_color": "#1C300F",
+  "lang": "es-PE",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
