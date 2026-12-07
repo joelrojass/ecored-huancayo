@@ -22,7 +22,7 @@ export default function Login() {
   const [regConsent, setRegConsent] = useState(false)
 
   if (usuario) {
-    return <Navigate to="/cuenta" replace />
+    return <Navigate to={usuario.rol === 'admin' ? '/admin' : '/cuenta'} replace />
   }
 
   const handleLogin = async (e) => {
