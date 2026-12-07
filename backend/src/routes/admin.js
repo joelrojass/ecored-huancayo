@@ -80,7 +80,14 @@ router.get('/metrics', async (_req, res, next) => {
         FROM puntos_acopio
       `),
       query("SELECT COUNT(*)::int AS abiertos FROM reportes WHERE estado = 'pendiente'"),
-      query("SELECT COUNT(*)::int AS total_entregas, COALESCE(SUM(kg), 0)::float AS total_kg, COALESCE(SUM(co2_evitado_kg), 0)::float AS total_co2 FROM entregas WHERE estado <> 'cancelada'"),
+      query(`
+        SELECT
+          COUNT(*)::int AS total_registros,
+          COUNT(*) FILTER (WHERE estado <> 'cancelada')::int AS total_entregas,
+          COALESCE(SUM(kg) FILTER (WHERE estado <> 'cancelada'), 0)::float AS total_kg,
+          COALESCE(SUM(co2_evitado_kg) FILTER (WHERE estado <> 'cancelada'), 0)::float AS total_co2
+        FROM entregas
+      `),
       query(`
         SELECT pm.material_id AS material, COUNT(DISTINCT pm.punto_id)::int AS puntos
         FROM punto_material pm
@@ -96,6 +103,38 @@ router.get('/metrics', async (_req, res, next) => {
       entregas: entregasRes.rows[0],
       coberturaMateriales: materialesRes.rows
     })
+  } catch (err) {
+    return next(err)
+  }
+})
+
+router.get('/deliveries', async (req, res, next) => {
+  try {
+    const parsed = Number.parseInt(req.query.limit, 10)
+    const limit = Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 100) : 30
+    const { rows } = await query(
+      `SELECT
+        e.id,
+        e.material_id AS material,
+        m.nombre AS "materialNombre",
+        e.kg::float AS kg,
+        e.co2_evitado_kg::float AS "co2EvitadoKg",
+        e.punto_id AS "puntoId",
+        p.nombre AS "puntoNombre",
+        p.zona,
+        COALESCE(u.nombre, 'Ciudadano registrado') AS "usuarioNombre",
+        COALESCE(u.rol, 'ciudadano') AS "usuarioRol",
+        TO_CHAR(e.fecha, 'DD/MM/YYYY') AS fecha,
+        e.estado
+       FROM entregas e
+       JOIN materiales m ON m.id = e.material_id
+       JOIN puntos_acopio p ON p.id = e.punto_id
+       LEFT JOIN usuarios u ON u.id = e.usuario_id
+       ORDER BY e.fecha DESC, e.id DESC
+       LIMIT $1`,
+      [limit]
+    )
+    return res.json(rows)
   } catch (err) {
     return next(err)
   }

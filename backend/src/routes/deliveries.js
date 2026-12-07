@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { query } from '../config/db.js'
-import { requireAuth } from '../middleware/auth.js'
+import { requireAuth, requireRole } from '../middleware/auth.js'
 import { enviarCorreoEntrega } from '../services/mailer.js'
 
 const router = Router()
@@ -29,6 +29,50 @@ router.get('/mine', requireAuth, async (req, res, next) => {
       [req.user.id]
     )
     return res.json(rows)
+  } catch (err) {
+    return next(err)
+  }
+})
+
+router.get('/network', requireAuth, requireRole('reciclador', 'admin'), async (req, res, next) => {
+  try {
+    const parsed = Number.parseInt(req.query.limit, 10)
+    const limit = Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 100) : 30
+
+    const [resumenRes, listRes] = await Promise.all([
+      query(`
+        SELECT
+          COUNT(*)::int AS "totalRegistros",
+          COUNT(*) FILTER (WHERE estado <> 'cancelada')::int AS "totalEntregas",
+          COALESCE(SUM(kg) FILTER (WHERE estado <> 'cancelada'), 0)::float AS "totalKg",
+          COALESCE(SUM(co2_evitado_kg) FILTER (WHERE estado <> 'cancelada'), 0)::float AS "totalCo2"
+        FROM entregas
+      `),
+      query(
+        `SELECT
+          e.id,
+          e.material_id AS material,
+          m.nombre AS "materialNombre",
+          e.kg::float AS kg,
+          e.co2_evitado_kg::float AS "co2EvitadoKg",
+          e.punto_id AS "puntoId",
+          p.nombre AS "puntoNombre",
+          p.zona,
+          TO_CHAR(e.fecha, 'DD/MM/YYYY') AS fecha,
+          e.estado
+         FROM entregas e
+         JOIN materiales m ON m.id = e.material_id
+         JOIN puntos_acopio p ON p.id = e.punto_id
+         ORDER BY e.fecha DESC, e.id DESC
+         LIMIT $1`,
+        [limit]
+      )
+    ])
+
+    return res.json({
+      resumen: resumenRes.rows[0],
+      entregas: listRes.rows
+    })
   } catch (err) {
     return next(err)
   }

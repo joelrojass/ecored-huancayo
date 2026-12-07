@@ -12,12 +12,20 @@ import {
   IconInfo
 } from '../components/Icons'
 
+const ESTADOS_ENTREGA_BADGE = {
+  completada: { label: 'Completada', clase: 'bg-emerald-100 text-emerald-800' },
+  coordinada: { label: 'Coordinada', clase: 'bg-amber-100 text-amber-800' },
+  cancelada: { label: 'Cancelada', clase: 'bg-rose-100 text-rose-800' }
+}
+
 export default function Admin() {
   const {
     usuario,
     puntos,
     reportes,
     entregas,
+    adminMetrics,
+    entregasAdmin,
     cambiarEstadoPunto,
     atenderReporte
   } = useApp()
@@ -42,6 +50,8 @@ export default function Admin() {
   const puntosActivos = puntos.filter((p) => p.estado !== 'off')
   const puntosVerificados = puntos.filter((p) => p.estado === 'ver')
   const puntosPendientes = puntos.filter((p) => p.estado === 'pen')
+  const entregasResumen = adminMetrics?.entregas
+  const listaEntregas = entregasAdmin.length > 0 ? entregasAdmin : entregas
 
   // KPIs del sistema
   const kpis = [
@@ -71,8 +81,10 @@ export default function Admin() {
     },
     {
       label: 'Entregas Registradas',
-      valor: entregas.length,
-      meta: 'Participación acumulada',
+      valor: entregasResumen?.total_registros ?? entregasResumen?.total_entregas ?? entregas.length,
+      meta: entregasResumen
+        ? `${entregasResumen.total_entregas} efectivas · ${Number(entregasResumen.total_kg || 0).toFixed(1)} kg`
+        : 'Participación acumulada',
       clase: 'text-acc'
     }
   ]
@@ -347,6 +359,104 @@ export default function Admin() {
             })}
           </div>
         </div>
+      </div>
+
+      {/* Sección 3: Últimas Entregas Registradas en la Red */}
+      <div className="card-white p-5 sm:p-6 rounded-3xl border border-ln space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base sm:text-lg font-black text-ink">
+              Últimas Entregas Registradas en la Red
+            </h2>
+            <p className="text-xs text-mut">
+              Consolidado global de entregas realizadas en los puntos de acopio de Huancayo.
+            </p>
+          </div>
+          <span className="text-xs font-bold px-3 py-1 rounded-full bg-sf border border-ln text-ink/80 self-start sm:self-auto">
+            {entregasResumen
+              ? `${entregasResumen.total_registros ?? entregasResumen.total_entregas} totales · ${Number(entregasResumen.total_kg || 0).toFixed(1)} kg · ${Number(entregasResumen.total_co2 || 0).toFixed(1)} kg CO₂`
+              : `${listaEntregas.length} registradas`}
+          </span>
+        </div>
+
+        {listaEntregas.length > 0 ? (
+          <div className="overflow-x-auto -mx-5 sm:mx-0">
+            <table className="w-full text-xs text-left min-w-[720px]">
+              <thead>
+                <tr className="border-b border-ln bg-sf/60 text-mut uppercase text-[10px] font-extrabold tracking-wider">
+                  <th className="p-3">Fecha</th>
+                  <th className="p-3">Usuario</th>
+                  <th className="p-3">Punto de Acopio</th>
+                  <th className="p-3">Material</th>
+                  <th className="p-3">Peso</th>
+                  <th className="p-3">CO₂ Evitado</th>
+                  <th className="p-3 text-right">Estado</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ln/70">
+                {listaEntregas.map((e) => {
+                  const estadoInfo = ESTADOS_ENTREGA_BADGE[e.estado] || {
+                    label: e.estado || 'Registrada',
+                    clase: 'bg-sf text-ink'
+                  }
+                  const co2Val =
+                    e.co2EvitadoKg !== undefined && e.co2EvitadoKg !== null
+                      ? Number(e.co2EvitadoKg)
+                      : (Number(e.kg) || 0) * (MATERIALES[e.material]?.co2Factor || 1.0)
+                  return (
+                    <tr key={e.id} className="hover:bg-sf/30 transition">
+                      <td className="p-3 whitespace-nowrap text-mut font-medium">
+                        {e.fecha}
+                      </td>
+                      <td className="p-3">
+                        <span className="font-bold text-ink block">
+                          {e.usuarioNombre || usuario.nombre}
+                        </span>
+                        {e.usuarioRol && (
+                          <span className="text-[10px] text-mut uppercase font-semibold">
+                            {e.usuarioRol}
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-3">
+                        <Link
+                          to={`/punto/${e.puntoId}`}
+                          className="font-semibold text-ink hover:underline hover:text-acc block max-w-xs truncate"
+                          title={e.puntoNombre}
+                        >
+                          {e.puntoNombre}
+                        </Link>
+                        {e.zona && (
+                          <span className="text-[10px] text-mut block">
+                            {e.zona}
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-3 whitespace-nowrap">
+                        <MaterialTag tipo={e.material} small />
+                      </td>
+                      <td className="p-3 whitespace-nowrap font-extrabold text-ink">
+                        {e.kg} kg
+                      </td>
+                      <td className="p-3 whitespace-nowrap font-semibold text-emerald-700">
+                        ~{co2Val.toFixed(2)} kg
+                      </td>
+                      <td className="p-3 text-right whitespace-nowrap">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold ${estadoInfo.clase}`}>
+                          {estadoInfo.label}
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="p-8 text-center bg-sf/30 rounded-2xl border border-ln text-xs text-mut">
+            No se encontraron entregas registradas en la base de datos.
+          </div>
+        )}
       </div>
     </div>
   )

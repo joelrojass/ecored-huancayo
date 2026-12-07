@@ -13,12 +13,19 @@ import {
   IconFlechaDerecha
 } from '../components/Icons'
 
+const ESTADOS_ENTREGA = {
+  completada: { label: 'Completada', clase: 'text-emerald-800 bg-emerald-100' },
+  coordinada: { label: 'Coordinada', clase: 'text-amber-800 bg-amber-100' },
+  cancelada: { label: 'Cancelada', clase: 'text-rose-800 bg-rose-100' }
+}
+
 export default function Cuenta() {
   const {
     usuario,
     setUsuario,
     puntos,
     entregas,
+    entregasRed,
     registrarEntrega,
     proponerPunto,
     notificar
@@ -27,13 +34,14 @@ export default function Cuenta() {
   const navigate = useNavigate()
 
   // Subtabs para usuario logueado
-  const [subTab, setSubTab] = useState('entregas') // 'entregas' | 'nueva_entrega' | 'proponer'
+  const [subTab, setSubTab] = useState('entregas') // 'entregas' | 'red' | 'nueva_entrega' | 'proponer'
+  const [soloMiZona, setSoloMiZona] = useState(false)
 
   // Estados para registrar entrega
   const [entMaterial, setEntMaterial] = useState('pet')
   const [entKg, setEntKg] = useState('3.5')
   const [entPuntoId, setEntPuntoId] = useState(puntos[0]?.id || 1)
-  const [entFecha, setEntFecha] = useState('2026-10-11')
+  const [entFecha, setEntFecha] = useState(() => new Date().toISOString().slice(0, 10))
 
   // Estados para proponer punto
   const [propNombre, setPropNombre] = useState('')
@@ -65,12 +73,21 @@ export default function Cuenta() {
     )
   }
 
-  // Métricas de impacto
-  const totalKg = entregas.reduce((acc, curr) => acc + (parseFloat(curr.kg) || 0), 0)
-  const totalCO2 = entregas.reduce((acc, curr) => {
+  // Métricas de impacto (excluye entregas canceladas)
+  const entregasEfectivas = entregas.filter((e) => e.estado !== 'cancelada')
+  const totalKg = entregasEfectivas.reduce((acc, curr) => acc + (parseFloat(curr.kg) || 0), 0)
+  const totalCO2 = entregasEfectivas.reduce((acc, curr) => {
+    if (curr.co2EvitadoKg !== undefined && curr.co2EvitadoKg !== null) {
+      return acc + (parseFloat(curr.co2EvitadoKg) || 0)
+    }
     const factor = MATERIALES[curr.material]?.co2Factor || 1.0
     return acc + (parseFloat(curr.kg) || 0) * factor
   }, 0)
+
+  const entregasRedLista = entregasRed?.entregas || []
+  const entregasRedFiltradas = soloMiZona && usuario.zona
+    ? entregasRedLista.filter((e) => e.zona === usuario.zona)
+    : entregasRedLista
 
   const handleGuardarEntrega = (e) => {
     e.preventDefault()
@@ -163,7 +180,7 @@ export default function Cuenta() {
       {/* Métricas de Impacto Ciudadano Acumulado */}
       <div className="grid grid-cols-3 gap-3 sm:gap-5">
         <div className="card-white p-4 sm:p-5 rounded-3xl text-center border border-ln">
-          <p className="text-2xl sm:text-3xl font-black text-pri">{entregas.length}</p>
+          <p className="text-2xl sm:text-3xl font-black text-pri">{entregasEfectivas.length}</p>
           <p className="text-[11px] font-semibold text-mut mt-1">Entregas Realizadas</p>
         </div>
         <div className="card-white p-4 sm:p-5 rounded-3xl text-center border border-ln">
@@ -177,20 +194,31 @@ export default function Cuenta() {
       </div>
 
       {/* Pestañas de Navegación del Perfil */}
-      <div className="flex bg-sf p-1.5 rounded-full border border-ln max-w-lg">
+      <div className={`flex flex-wrap bg-sf p-1.5 rounded-3xl sm:rounded-full border border-ln ${usuario.rol === 'reciclador' ? 'max-w-2xl' : 'max-w-lg'}`}>
         <button
           type="button"
           onClick={() => setSubTab('entregas')}
-          className={`flex-1 py-2 rounded-full text-xs font-bold transition ${
+          className={`flex-1 py-2 px-3 rounded-full text-xs font-bold transition whitespace-nowrap ${
             subTab === 'entregas' ? 'bg-white text-ink shadow-sm' : 'text-mut hover:text-ink'
           }`}
         >
           Historial de Entregas
         </button>
+        {usuario.rol === 'reciclador' && (
+          <button
+            type="button"
+            onClick={() => setSubTab('red')}
+            className={`flex-1 py-2 px-3 rounded-full text-xs font-bold transition whitespace-nowrap ${
+              subTab === 'red' ? 'bg-white text-ink shadow-sm' : 'text-mut hover:text-ink'
+            }`}
+          >
+            Entregas en la Red
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setSubTab('nueva_entrega')}
-          className={`flex-1 py-2 rounded-full text-xs font-bold transition ${
+          className={`flex-1 py-2 px-3 rounded-full text-xs font-bold transition whitespace-nowrap ${
             subTab === 'nueva_entrega' ? 'bg-white text-ink shadow-sm' : 'text-mut hover:text-ink'
           }`}
         >
@@ -199,7 +227,7 @@ export default function Cuenta() {
         <button
           type="button"
           onClick={() => setSubTab('proponer')}
-          className={`flex-1 py-2 rounded-full text-xs font-bold transition ${
+          className={`flex-1 py-2 px-3 rounded-full text-xs font-bold transition whitespace-nowrap ${
             subTab === 'proponer' ? 'bg-white text-ink shadow-sm' : 'text-mut hover:text-ink'
           }`}
         >
@@ -224,28 +252,34 @@ export default function Cuenta() {
 
           {entregas.length > 0 ? (
             <div className="divide-y divide-ln/70">
-              {entregas.map((e) => (
-                <div key={e.id} className="py-3.5 flex items-center justify-between gap-3">
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <MaterialTag tipo={e.material} small />
-                      <span className="font-extrabold text-sm text-ink">{e.kg} kg</span>
+              {entregas.map((e) => {
+                const estadoInfo = ESTADOS_ENTREGA[e.estado] || {
+                  label: e.estado || 'Registrada',
+                  clase: 'text-emerald-800 bg-emerald-100'
+                }
+                return (
+                  <div key={e.id} className="py-3.5 flex items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <MaterialTag tipo={e.material} small />
+                        <span className="font-extrabold text-sm text-ink">{e.kg} kg</span>
+                      </div>
+                      <p className="text-xs text-mut flex items-center gap-1">
+                        <IconPin className="w-3.5 h-3.5 text-acc" />
+                        <span>{e.puntoNombre}</span>
+                      </p>
                     </div>
-                    <p className="text-xs text-mut flex items-center gap-1">
-                      <IconPin className="w-3.5 h-3.5 text-acc" />
-                      <span>{e.puntoNombre}</span>
-                    </p>
-                  </div>
 
-                  <div className="text-right space-y-1">
-                    <span className="text-[11px] text-mut block font-medium">{e.fecha}</span>
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full">
-                      <IconCheck className="w-3 h-3" />
-                      <span>Registrada</span>
-                    </span>
+                    <div className="text-right space-y-1">
+                      <span className="text-[11px] text-mut block font-medium">{e.fecha}</span>
+                      <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full ${estadoInfo.clase}`}>
+                        <IconCheck className="w-3 h-3" />
+                        <span>{estadoInfo.label}</span>
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           ) : (
             <div className="text-center py-8 text-xs text-mut space-y-2">
@@ -253,6 +287,111 @@ export default function Cuenta() {
               <button onClick={() => setSubTab('nueva_entrega')} className="btn text-xs">
                 Registrar primera entrega
               </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Pestaña operativa para Reciclador: Entregas en la Red */}
+      {subTab === 'red' && usuario.rol === 'reciclador' && (
+        <div className="card-white p-6 rounded-3xl border border-ln space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-extrabold text-ink">
+                Entregas Recientes en la Red
+              </h2>
+              <p className="text-xs text-mut mt-0.5">
+                Seguimiento operativo de entregas en centros de acopio (vista agregada sin datos personales).
+              </p>
+            </div>
+
+            <div className="inline-flex bg-sf p-1 rounded-full border border-ln self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setSoloMiZona(false)}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
+                  !soloMiZona ? 'bg-white text-ink shadow-xs' : 'text-mut hover:text-ink'
+                }`}
+              >
+                Todas las zonas ({entregasRedLista.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSoloMiZona(true)}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
+                  soloMiZona ? 'bg-white text-ink shadow-xs' : 'text-mut hover:text-ink'
+                }`}
+              >
+                Mi zona ({usuario.zona || 'Huancayo'})
+              </button>
+            </div>
+          </div>
+
+          {entregasRed?.resumen && (
+            <div className="grid grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-2xl bg-sf/50 border border-ln text-center">
+                <p className="text-lg sm:text-xl font-black text-pri">
+                  {entregasRed.resumen.totalEntregas}
+                </p>
+                <p className="text-[10px] font-semibold text-mut mt-0.5">Entregas efectivas</p>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-sf/50 border border-ln text-center">
+                <p className="text-lg sm:text-xl font-black text-acc">
+                  {Number(entregasRed.resumen.totalKg || 0).toFixed(1)} kg
+                </p>
+                <p className="text-[10px] font-semibold text-mut mt-0.5">Material en la red</p>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-sf/50 border border-ln text-center">
+                <p className="text-lg sm:text-xl font-black text-emerald-700">
+                  ~{Number(entregasRed.resumen.totalCo2 || 0).toFixed(1)} kg
+                </p>
+                <p className="text-[10px] font-semibold text-mut mt-0.5">CO₂ evitado</p>
+              </div>
+            </div>
+          )}
+
+          {entregasRedFiltradas.length > 0 ? (
+            <div className="divide-y divide-ln/70">
+              {entregasRedFiltradas.map((e) => {
+                const estadoInfo = ESTADOS_ENTREGA[e.estado] || {
+                  label: e.estado || 'Registrada',
+                  clase: 'text-emerald-800 bg-emerald-100'
+                }
+                return (
+                  <div key={e.id} className="py-3.5 flex items-center justify-between gap-3">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <MaterialTag tipo={e.material} small />
+                        <span className="font-extrabold text-sm text-ink">{e.kg} kg</span>
+                        {e.zona && (
+                          <span className="text-[10px] font-semibold text-mut bg-sf px-2 py-0.5 rounded-full">
+                            {e.zona}
+                          </span>
+                        )}
+                      </div>
+                      <Link
+                        to={`/punto/${e.puntoId}`}
+                        className="text-xs text-mut hover:text-acc hover:underline flex items-center gap-1 truncate"
+                      >
+                        <IconPin className="w-3.5 h-3.5 text-acc shrink-0" />
+                        <span className="truncate">{e.puntoNombre}</span>
+                      </Link>
+                    </div>
+
+                    <div className="text-right space-y-1 shrink-0">
+                      <span className="text-[11px] text-mut block font-medium">{e.fecha}</span>
+                      <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full ${estadoInfo.clase}`}>
+                        <IconCheck className="w-3 h-3" />
+                        <span>{estadoInfo.label}</span>
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="text-center py-8 text-xs text-mut">
+              No hay entregas recientes registradas para el filtro seleccionado.
             </div>
           )}
         </div>

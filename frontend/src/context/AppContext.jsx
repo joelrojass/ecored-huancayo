@@ -119,6 +119,14 @@ export function AppProvider({ children }) {
   })
 
   const [aviso, setAviso] = useState(null)
+  const [adminMetrics, setAdminMetrics] = useState(null)
+  const [entregasAdmin, setEntregasAdmin] = useState([])
+  const [entregasRed, setEntregasRed] = useState({ resumen: null, entregas: [] })
+
+  const notificar = useCallback((mensaje, tipo = 'info') => {
+    setAviso({ mensaje, tipo })
+    setTimeout(() => setAviso(null), 3200)
+  }, [])
 
   const setUsuario = useCallback((nuevoUsuario) => {
     setUsuarioState(nuevoUsuario)
@@ -129,8 +137,64 @@ export function AppProvider({ children }) {
         localStorage.removeItem('ecored_entregas_v3')
       } catch {}
       setEntregas(API_ACTIVA ? [] : ENTREGAS_INICIALES)
+      setAdminMetrics(null)
+      setEntregasAdmin([])
+      setEntregasRed({ resumen: null, entregas: [] })
     }
   }, [])
+
+  const sincronizarVistasRol = useCallback(
+    async (rol, { silenciarErrores = false, estaCancelado = () => false } = {}) => {
+      if (!API_ACTIVA) return
+      const tareas = []
+      if (rol === 'admin') {
+        tareas.push(
+          api
+            .getReportes()
+            .then((reps) => {
+              if (!estaCancelado() && Array.isArray(reps)) {
+                setReportes(reps)
+              }
+            })
+            .catch(() => {
+              if (!estaCancelado() && !silenciarErrores) {
+                notificar('No se pudieron cargar los reportes pendientes.', 'warning')
+              }
+            }),
+          api
+            .getMetricasAdmin()
+            .then((metrics) => {
+              if (!estaCancelado() && metrics) {
+                setAdminMetrics(metrics)
+              }
+            })
+            .catch(() => {}),
+          api
+            .getEntregasAdmin(30)
+            .then((lista) => {
+              if (!estaCancelado() && Array.isArray(lista)) {
+                setEntregasAdmin(lista)
+              }
+            })
+            .catch(() => {})
+        )
+      }
+      if (rol === 'reciclador' || rol === 'admin') {
+        tareas.push(
+          api
+            .getEntregasRed(30)
+            .then((data) => {
+              if (!estaCancelado() && data && Array.isArray(data.entregas)) {
+                setEntregasRed(data)
+              }
+            })
+            .catch(() => {})
+        )
+      }
+      await Promise.all(tareas)
+    },
+    [notificar]
+  )
 
   // Sincronización inicial con el backend si VITE_API_URL está configurada
   useEffect(() => {
@@ -156,7 +220,7 @@ export function AppProvider({ children }) {
     }
   }, [])
 
-  // Cargar historial propio cuando hay sesión y backend activo
+  // Cargar historial propio y vistas por rol cuando hay sesión y backend activo
   useEffect(() => {
     if (!API_ACTIVA || !usuario) return
     const token = localStorage.getItem('ecored_token')
@@ -174,24 +238,21 @@ export function AppProvider({ children }) {
           notificar('No se pudo sincronizar tu historial de entregas.', 'warning')
         }
       })
-    if (usuario.rol === 'admin') {
-      api
-        .getReportes()
-        .then((reps) => {
-          if (!cancelado && Array.isArray(reps)) {
-            setReportes(reps)
-          }
-        })
-        .catch(() => {
-          if (!cancelado) {
-            notificar('No se pudieron cargar los reportes pendientes.', 'warning')
-          }
-        })
+    if (usuario.rol !== 'admin') {
+      setAdminMetrics(null)
+      setEntregasAdmin([])
     }
+    if (usuario.rol !== 'reciclador' && usuario.rol !== 'admin') {
+      setEntregasRed({ resumen: null, entregas: [] })
+    }
+    void sincronizarVistasRol(usuario.rol, {
+      silenciarErrores: false,
+      estaCancelado: () => cancelado
+    })
     return () => {
       cancelado = true
     }
-  }, [usuario])
+  }, [usuario, notificar, sincronizarVistasRol])
 
   useEffect(() => {
     try {
@@ -221,11 +282,6 @@ export function AppProvider({ children }) {
       }
     } catch {}
   }, [usuario])
-
-  const notificar = useCallback((mensaje, tipo = 'info') => {
-    setAviso({ mensaje, tipo })
-    setTimeout(() => setAviso(null), 3200)
-  }, [])
 
   useEffect(() => {
     if (!API_ACTIVA) return
@@ -375,6 +431,9 @@ export function AppProvider({ children }) {
           fecha: fechaIso
         })
         setEntregas((prev) => [{ ...creada, puntoNombre: datos.puntoNombre }, ...prev])
+        if (usuario?.rol === 'admin' || usuario?.rol === 'reciclador') {
+          void sincronizarVistasRol(usuario.rol, { silenciarErrores: true })
+        }
         notificar('Entrega registrada exitosamente en tu historial ciudadano.', 'success')
       } catch (err) {
         notificar(err.message || 'No se pudo registrar la entrega.', 'warning')
@@ -479,6 +538,9 @@ export function AppProvider({ children }) {
         puntos,
         reportes,
         entregas,
+        adminMetrics,
+        entregasAdmin,
+        entregasRed,
         usuario,
         setUsuario,
         aviso,
