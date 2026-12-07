@@ -6,7 +6,8 @@ test.describe('Flujos críticos EcoRed Huancayo', () => {
     const failedApiOrAssets = []
     page.on('pageerror', (err) => pageErrors.push(err.message))
     page.on('response', (res) => {
-      if (res.url().startsWith('http://127.0.0.1:4173') && res.status() >= 400) {
+      const origin = new URL(page.url()).origin
+      if (origin.startsWith('http') && res.url().startsWith(origin) && res.status() >= 400) {
         failedApiOrAssets.push(`${res.status()} ${res.url()}`)
       }
     })
@@ -56,6 +57,10 @@ test.describe('Flujos críticos EcoRed Huancayo', () => {
     await expect(page).toHaveURL(/\/admin/)
     await expect(page.getByRole('heading', { name: /Panel de Administración/i })).toBeVisible()
     await expect(page.getByText(/MAR S\.R\.L\. – Planta La Cantuta/i).first()).toBeVisible()
+
+    await page.getByRole('button', { name: 'Analítica BI', exact: true }).click()
+    await expect(page.getByRole('heading', { name: /Tablero Analítico de Recuperación/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /Desempeño por Punto de Acopio/i })).toBeVisible()
 
     await page.setViewportSize({ width: 390, height: 844 })
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)

@@ -65,6 +65,9 @@
     "/admin/metrics": {
       "get": { "summary": "Indicadores agregados de puntos, entregas y materiales (solo admin)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "KPIs del sistema" } } }
     },
+    "/admin/bi": {
+      "get": { "summary": "Consultas analíticas BI preagregadas por material, distrito, punto y evolución diaria (solo admin)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Resumen analítico BI en vivo" } } }
+    },
     "/admin/deliveries": {
       "get": { "summary": "Listar entregas globales registradas con filtro por límite (solo admin)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Entregas de la red" } } }
     },

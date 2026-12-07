@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { MATERIALES } from '../data/materiales'
 import { BadgeEstado, MaterialTag } from '../components/Ui'
+import AdminAnaliticaBI from '../components/AdminAnaliticaBI'
 import {
   IconEscudo,
   IconCheck,
@@ -32,6 +33,8 @@ export default function Admin() {
     reportes,
     entregas,
     adminMetrics,
+    biAdmin,
+    recargarBiAdmin,
     entregasAdmin,
     usuariosAdmin,
     cambiarEstadoPunto,
@@ -39,6 +42,7 @@ export default function Admin() {
     atenderReporte
   } = useApp()
 
+  const [tabAdmin, setTabAdmin] = useState('operativa')
   const [filtroFecha, setFiltroFecha] = useState('todas')
   const [paginaEntregas, setPaginaEntregas] = useState(1)
   const [mostrarPilotoUsuarios, setMostrarPilotoUsuarios] = useState(false)
@@ -144,10 +148,46 @@ export default function Admin() {
             Panel de Administración
           </h1>
           <p className="text-xs text-mut">
-            Gestión de puntos de acopio, validación de inspección en campo y resolución de reportes vecinales.
+            Gestión de puntos de acopio, validación de inspección en campo, resolución de reportes vecinales e inteligencia de negocios.
           </p>
         </div>
+
+        <div className="inline-flex items-center p-1 rounded-full bg-sf border border-ln self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setTabAdmin('operativa')}
+            className={`px-4 py-1.5 rounded-full text-xs font-bold transition ${
+              tabAdmin === 'operativa'
+                ? 'bg-pri text-prt shadow-xs'
+                : 'text-ink hover:text-pri'
+            }`}
+          >
+            Gestión Operativa
+          </button>
+          <button
+            type="button"
+            onClick={() => setTabAdmin('bi')}
+            className={`px-4 py-1.5 rounded-full text-xs font-bold transition ${
+              tabAdmin === 'bi'
+                ? 'bg-pri text-prt shadow-xs'
+                : 'text-ink hover:text-pri'
+            }`}
+          >
+            Analítica BI
+          </button>
+        </div>
       </div>
+
+      {tabAdmin === 'bi' ? (
+        <AdminAnaliticaBI
+          biAdmin={biAdmin}
+          puntos={puntos}
+          reportes={reportes}
+          entregas={entregasAdmin.length > 0 ? entregasAdmin : entregas}
+          onRecargar={recargarBiAdmin}
+        />
+      ) : (
+        <>
 
       {/* Tarjetas de Indicadores Clave (KPI) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
@@ -642,6 +682,8 @@ export default function Admin() {
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   )
 }

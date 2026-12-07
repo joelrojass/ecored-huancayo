@@ -266,7 +266,18 @@ async function run() {
     body: JSON.stringify({ rol: 'reciclador' })
   })
   assert.equal(rSelfRole.status, 400)
-  console.log('11b. GET /deliveries/network, /admin/deliveries, /admin/users & PATCH /role -> OK')
+
+  const rBiForb = await req('/admin/bi', { headers: { Authorization: `Bearer ${ciuToken}` } })
+  assert.equal(rBiForb.status, 403)
+
+  const rBi = await req('/admin/bi', { headers: { Authorization: `Bearer ${adminToken}` } })
+  assert.equal(rBi.status, 200)
+  assert.ok(rBi.body.resumen && rBi.body.resumen.entregasEfectivas >= 1)
+  assert.ok(Array.isArray(rBi.body.porMaterial) && rBi.body.porMaterial.length === 5)
+  assert.ok(Array.isArray(rBi.body.porPunto) && rBi.body.porPunto.length >= 1)
+  const sumaKgPuntos = rBi.body.porPunto.reduce((acc, p) => acc + p.kg, 0)
+  assert.ok(Math.abs(sumaKgPuntos - rBi.body.resumen.kgEfectivos) < 0.05)
+  console.log('11b. GET /deliveries/network, /admin/deliveries, /admin/users, /admin/bi & PATCH /role -> OK')
 
   // 12. Reseñas: autor anonimizado (Ley 29733)
   const rRev = await req('/points/1/reviews', {

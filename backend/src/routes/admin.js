@@ -209,4 +209,246 @@ router.patch('/users/:id/role', async (req, res, next) => {
   }
 })
 
+router.get('/bi', async (_req, res, next) => {
+  try {
+    const [
+      puntosRes,
+      usuariosRes,
+      entregasRes,
+      reportesRes,
+      resenasRes,
+      susRes,
+      porMaterialRes,
+      porDistritoMaterialRes,
+      porDistritoRes,
+      porPuntoRes,
+      evolucionRes,
+      porEstadoRes,
+      usuariosRolRes
+    ] = await Promise.all([
+      query(`
+        SELECT
+          COUNT(*) FILTER (WHERE estado <> 'off')::int AS "puntosTotal",
+          COUNT(*) FILTER (WHERE estado = 'ver')::int AS "puntosVerificados",
+          COUNT(*) FILTER (WHERE estado = 'pen')::int AS "puntosPendientes"
+        FROM puntos_acopio
+      `),
+      query(`
+        SELECT
+          COUNT(*)::int AS "usuariosTotal",
+          COUNT(*) FILTER (WHERE rol = 'ciudadano')::int AS ciudadanos,
+          COUNT(*) FILTER (WHERE rol = 'reciclador')::int AS recicladores,
+          COUNT(*) FILTER (WHERE rol = 'admin')::int AS admins
+        FROM usuarios
+      `),
+      query(`
+        SELECT
+          COUNT(*)::int AS "entregasTotal",
+          COUNT(*) FILTER (WHERE estado <> 'cancelada')::int AS "entregasEfectivas",
+          COUNT(*) FILTER (WHERE estado = 'completada')::int AS "entregasCompletadas",
+          COUNT(*) FILTER (WHERE estado = 'coordinada')::int AS "entregasCoordinadas",
+          COUNT(*) FILTER (WHERE estado = 'cancelada')::int AS "entregasCanceladas",
+          COUNT(DISTINCT CASE WHEN estado <> 'cancelada' THEN usuario_id END)::int AS "usuariosActivos",
+          COALESCE(ROUND(SUM(kg) FILTER (WHERE estado <> 'cancelada')::numeric, 2), 0)::float AS "kgEfectivos",
+          COALESCE(ROUND(SUM(kg) FILTER (WHERE estado = 'completada')::numeric, 2), 0)::float AS "kgCompletados",
+          COALESCE(ROUND(SUM(co2_evitado_kg) FILTER (WHERE estado <> 'cancelada')::numeric, 2), 0)::float AS "co2Efectivo"
+        FROM entregas
+      `),
+      query(`
+        SELECT
+          COUNT(*)::int AS "reportesTotal",
+          COUNT(*) FILTER (WHERE estado = 'atendido')::int AS "reportesAtendidos",
+          COALESCE(
+            ROUND(100.0 * AVG(CASE WHEN estado = 'atendido' THEN 1.0 ELSE 0.0 END), 2),
+            0
+          )::float AS "pctReportesAtendidos"
+        FROM reportes
+      `),
+      query(`
+        SELECT
+          COUNT(*)::int AS "resenasTotal",
+          COALESCE(ROUND(AVG(rating)::numeric, 2), 0)::float AS "ratingPromedio"
+        FROM resenas
+      `),
+      query(`
+        SELECT
+          COUNT(*)::int AS "encuestasSus",
+          COALESCE(ROUND(AVG(puntaje_sus)::numeric, 2), 0)::float AS "susPromedio"
+        FROM encuestas_sus
+      `),
+      query(`
+        SELECT
+          m.id AS "materialId",
+          m.nombre,
+          m.co2_factor::float AS "co2Factor",
+          COUNT(e.id) FILTER (WHERE e.estado <> 'cancelada')::int AS entregas,
+          COALESCE(ROUND(SUM(e.kg) FILTER (WHERE e.estado <> 'cancelada')::numeric, 2), 0)::float AS kg,
+          COALESCE(ROUND(SUM(e.co2_evitado_kg) FILTER (WHERE e.estado <> 'cancelada')::numeric, 2), 0)::float AS co2
+        FROM materiales m
+        LEFT JOIN entregas e ON e.material_id = m.id
+        GROUP BY m.id, m.nombre, m.co2_factor
+        ORDER BY kg DESC, m.id ASC
+      `),
+      query(`
+        SELECT
+          p.zona,
+          m.id AS "materialId",
+          m.nombre,
+          COUNT(e.id)::int AS entregas,
+          COALESCE(ROUND(SUM(e.kg)::numeric, 2), 0)::float AS kg,
+          COALESCE(ROUND(SUM(e.co2_evitado_kg)::numeric, 2), 0)::float AS co2
+        FROM entregas e
+        JOIN puntos_acopio p ON p.id = e.punto_id
+        JOIN materiales m ON m.id = e.material_id
+        WHERE e.estado <> 'cancelada'
+        GROUP BY p.zona, m.id, m.nombre
+        ORDER BY p.zona ASC, kg DESC
+      `),
+      query(`
+        WITH zonas AS (
+          SELECT DISTINCT zona FROM puntos_acopio WHERE estado <> 'off'
+          UNION
+          SELECT DISTINCT distrito AS zona FROM encuestas_sus
+        ),
+        pts_d AS (
+          SELECT
+            zona,
+            COUNT(*) FILTER (WHERE estado <> 'off')::int AS puntos,
+            COUNT(*) FILTER (WHERE estado = 'ver')::int AS verificados
+          FROM puntos_acopio
+          GROUP BY zona
+        ),
+        ent_d AS (
+          SELECT
+            p.zona,
+            COUNT(*) FILTER (WHERE e.estado <> 'cancelada')::int AS entregas,
+            COALESCE(ROUND(SUM(e.kg) FILTER (WHERE e.estado <> 'cancelada')::numeric, 2), 0)::float AS kg,
+            COALESCE(ROUND(SUM(e.co2_evitado_kg) FILTER (WHERE e.estado <> 'cancelada')::numeric, 2), 0)::float AS co2
+          FROM entregas e
+          JOIN puntos_acopio p ON p.id = e.punto_id
+          GROUP BY p.zona
+        ),
+        sus_d AS (
+          SELECT
+            distrito AS zona,
+            COUNT(*)::int AS "encuestasSus",
+            COALESCE(ROUND(AVG(puntaje_sus)::numeric, 2), 0)::float AS "susPromedio"
+          FROM encuestas_sus
+          GROUP BY distrito
+        )
+        SELECT
+          z.zona,
+          COALESCE(pt.puntos, 0)::int AS puntos,
+          COALESCE(pt.verificados, 0)::int AS verificados,
+          COALESCE(ed.entregas, 0)::int AS entregas,
+          COALESCE(ed.kg, 0)::float AS kg,
+          COALESCE(ed.co2, 0)::float AS co2,
+          COALESCE(sd."encuestasSus", 0)::int AS "encuestasSus",
+          sd."susPromedio"
+        FROM zonas z
+        LEFT JOIN pts_d pt ON pt.zona = z.zona
+        LEFT JOIN ent_d ed ON ed.zona = z.zona
+        LEFT JOIN sus_d sd ON sd.zona = z.zona
+        ORDER BY kg DESC, z.zona ASC
+      `),
+      query(`
+        WITH ent_p AS (
+          SELECT
+            punto_id,
+            COUNT(*) FILTER (WHERE estado <> 'cancelada')::int AS "entregasEfectivas",
+            COUNT(*) FILTER (WHERE estado = 'completada')::int AS "entregasCompletadas",
+            COALESCE(ROUND(SUM(kg) FILTER (WHERE estado <> 'cancelada')::numeric, 2), 0)::float AS kg,
+            COALESCE(ROUND(SUM(co2_evitado_kg) FILTER (WHERE estado <> 'cancelada')::numeric, 2), 0)::float AS co2
+          FROM entregas
+          GROUP BY punto_id
+        ),
+        res_p AS (
+          SELECT
+            punto_id,
+            COUNT(*)::int AS resenas,
+            ROUND(AVG(rating)::numeric, 2)::float AS "ratingPromedio"
+          FROM resenas
+          GROUP BY punto_id
+        ),
+        rep_p AS (
+          SELECT
+            punto_id,
+            COUNT(*)::int AS reportes,
+            COUNT(*) FILTER (WHERE estado = 'atendido')::int AS "reportesAtendidos"
+          FROM reportes
+          GROUP BY punto_id
+        )
+        SELECT
+          p.id AS "puntoId",
+          p.nombre,
+          p.zona,
+          p.estado,
+          COALESCE(ep."entregasEfectivas", 0)::int AS "entregasEfectivas",
+          COALESCE(ep."entregasCompletadas", 0)::int AS "entregasCompletadas",
+          COALESCE(ep.kg, 0)::float AS kg,
+          COALESCE(ep.co2, 0)::float AS co2,
+          COALESCE(rp.resenas, 0)::int AS resenas,
+          rp."ratingPromedio",
+          COALESCE(rpp.reportes, 0)::int AS reportes,
+          COALESCE(rpp."reportesAtendidos", 0)::int AS "reportesAtendidos"
+        FROM puntos_acopio p
+        LEFT JOIN ent_p ep ON ep.punto_id = p.id
+        LEFT JOIN res_p rp ON rp.punto_id = p.id
+        LEFT JOIN rep_p rpp ON rpp.punto_id = p.id
+        WHERE p.estado <> 'off'
+        ORDER BY kg DESC, p.id ASC
+      `),
+      query(`
+        SELECT
+          TO_CHAR(e.fecha, 'YYYY-MM-DD') AS "fechaIso",
+          TO_CHAR(e.fecha, 'DD/MM/YYYY') AS fecha,
+          COUNT(*) FILTER (WHERE e.estado <> 'cancelada')::int AS entregas,
+          COUNT(*) FILTER (WHERE e.estado = 'completada')::int AS completadas,
+          COALESCE(ROUND(SUM(e.kg) FILTER (WHERE e.estado <> 'cancelada')::numeric, 2), 0)::float AS kg,
+          COALESCE(ROUND(SUM(e.co2_evitado_kg) FILTER (WHERE e.estado <> 'cancelada')::numeric, 2), 0)::float AS co2
+        FROM entregas e
+        WHERE e.estado <> 'cancelada'
+        GROUP BY e.fecha
+        ORDER BY e.fecha ASC
+      `),
+      query(`
+        SELECT
+          estado,
+          COUNT(*)::int AS entregas,
+          COALESCE(ROUND(SUM(kg)::numeric, 2), 0)::float AS kg,
+          COALESCE(ROUND(SUM(co2_evitado_kg)::numeric, 2), 0)::float AS co2
+        FROM entregas
+        GROUP BY estado
+        ORDER BY entregas DESC
+      `),
+      query(`
+        SELECT rol, COUNT(*)::int AS total
+        FROM usuarios
+        GROUP BY rol
+        ORDER BY total DESC
+      `)
+    ])
+
+    return res.json({
+      resumen: {
+        ...puntosRes.rows[0],
+        ...usuariosRes.rows[0],
+        ...entregasRes.rows[0],
+        ...reportesRes.rows[0],
+        ...resenasRes.rows[0],
+        ...susRes.rows[0]
+      },
+      porMaterial: porMaterialRes.rows,
+      porDistritoMaterial: porDistritoMaterialRes.rows,
+      porDistrito: porDistritoRes.rows,
+      porPunto: porPuntoRes.rows,
+      evolucionDiaria: evolucionRes.rows,
+      porEstado: porEstadoRes.rows,
+      usuariosPorRol: usuariosRolRes.rows
+    })
+  } catch (err) {
+    return next(err)
+  }
+})
+
 export default router

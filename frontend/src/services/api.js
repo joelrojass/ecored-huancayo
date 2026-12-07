@@ -74,6 +74,7 @@ export const api = {
 
   // Métricas administrativas
   getMetricasAdmin: () => request('/admin/metrics'),
+  getBiAdmin: () => request('/admin/bi'),
   getEntregasAdmin: (limit = 200) => request(`/admin/deliveries?limit=${limit}`),
   getUsuariosAdmin: () => request('/admin/users'),
   actualizarRolUsuario: (id, rol) =>

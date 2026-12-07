@@ -120,6 +120,7 @@ export function AppProvider({ children }) {
 
   const [aviso, setAviso] = useState(null)
   const [adminMetrics, setAdminMetrics] = useState(null)
+  const [biAdmin, setBiAdmin] = useState(null)
   const [entregasAdmin, setEntregasAdmin] = useState([])
   const [entregasRed, setEntregasRed] = useState({ resumen: null, entregas: [] })
   const [usuariosAdmin, setUsuariosAdmin] = useState([])
@@ -139,6 +140,7 @@ export function AppProvider({ children }) {
       } catch {}
       setEntregas(API_ACTIVA ? [] : ENTREGAS_INICIALES)
       setAdminMetrics(null)
+      setBiAdmin(null)
       setEntregasAdmin([])
       setEntregasRed({ resumen: null, entregas: [] })
       setUsuariosAdmin([])
@@ -168,6 +170,14 @@ export function AppProvider({ children }) {
             .then((metrics) => {
               if (!estaCancelado() && metrics) {
                 setAdminMetrics(metrics)
+              }
+            })
+            .catch(() => {}),
+          api
+            .getBiAdmin()
+            .then((bi) => {
+              if (!estaCancelado() && bi) {
+                setBiAdmin(bi)
               }
             })
             .catch(() => {}),
@@ -250,6 +260,7 @@ export function AppProvider({ children }) {
       })
     if (usuario.rol !== 'admin') {
       setAdminMetrics(null)
+      setBiAdmin(null)
       setEntregasAdmin([])
       setUsuariosAdmin([])
     }
@@ -562,6 +573,9 @@ export function AppProvider({ children }) {
         reportes,
         entregas,
         adminMetrics,
+        biAdmin,
+        recargarBiAdmin: () =>
+          usuario?.rol === 'admin' ? sincronizarVistasRol('admin', { silenciarErrores: true }) : Promise.resolve(),
         entregasAdmin,
         entregasRed,
         usuariosAdmin,
