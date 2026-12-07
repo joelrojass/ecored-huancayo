@@ -215,6 +215,59 @@ async function run() {
   assert.equal(rMine.body[0].kg, 4)
   console.log('11. POST /api/deliveries (incompatible=400, valido=201) & GET /mine -> OK')
 
+  // 11b. Vistas por rol y gestión de usuarios/roles (entregas red, admin entregas y cambio de rol)
+  const rNetForb = await req('/deliveries/network', { headers: { Authorization: `Bearer ${ciuToken}` } })
+  assert.equal(rNetForb.status, 403)
+
+  const rNetRec = await req('/deliveries/network', { headers: { Authorization: `Bearer ${recToken}` } })
+  assert.equal(rNetRec.status, 200)
+  assert.ok(rNetRec.body.resumen && typeof rNetRec.body.resumen.totalEntregas === 'number')
+  assert.ok(Array.isArray(rNetRec.body.entregas))
+  assert.ok(rNetRec.body.entregas.every((e) => !('usuarioNombre' in e) && !('email' in e)))
+
+  const rNetAdm = await req('/deliveries/network', { headers: { Authorization: `Bearer ${adminToken}` } })
+  assert.equal(rNetAdm.status, 200)
+
+  const rAdmDelForb = await req('/admin/deliveries', { headers: { Authorization: `Bearer ${ciuToken}` } })
+  assert.equal(rAdmDelForb.status, 403)
+
+  const rAdmDel = await req('/admin/deliveries', { headers: { Authorization: `Bearer ${adminToken}` } })
+  assert.equal(rAdmDel.status, 200)
+  assert.ok(Array.isArray(rAdmDel.body) && rAdmDel.body.length >= 1)
+
+  const rUsersForb = await req('/admin/users', { headers: { Authorization: `Bearer ${ciuToken}` } })
+  assert.equal(rUsersForb.status, 403)
+
+  const rUsers = await req('/admin/users', { headers: { Authorization: `Bearer ${adminToken}` } })
+  assert.equal(rUsers.status, 200)
+  assert.ok(Array.isArray(rUsers.body) && rUsers.body.length >= 1)
+  assert.ok(rUsers.body.every((u) => !('password_hash' in u) && !('passwordHash' in u)))
+
+  const targetUserId = rReg.body.usuario.id
+  const rPromRec = await req(`/admin/users/${targetUserId}/role`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ rol: 'reciclador' })
+  })
+  assert.equal(rPromRec.status, 200)
+  assert.equal(rPromRec.body.rol, 'reciclador')
+
+  const rRevCiu = await req(`/admin/users/${targetUserId}/role`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ rol: 'ciudadano' })
+  })
+  assert.equal(rRevCiu.status, 200)
+  assert.equal(rRevCiu.body.rol, 'ciudadano')
+
+  const rSelfRole = await req(`/admin/users/${rAdm.body.usuario.id}/role`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${adminToken}` },
+    body: JSON.stringify({ rol: 'reciclador' })
+  })
+  assert.equal(rSelfRole.status, 400)
+  console.log('11b. GET /deliveries/network, /admin/deliveries, /admin/users & PATCH /role -> OK')
+
   // 12. Reseñas: autor anonimizado (Ley 29733)
   const rRev = await req('/points/1/reviews', {
     method: 'POST',

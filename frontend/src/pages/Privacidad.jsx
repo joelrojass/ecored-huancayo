@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { IconEscudo, IconCheck } from '../components/Icons'
+import { IconEscudo } from '../components/Icons'
 
 export default function Privacidad() {
   return (
@@ -46,7 +46,13 @@ export default function Privacidad() {
       <section className="space-y-2">
         <h2 className="text-base font-extrabold text-ink">4. Ejercicio de Derechos ARCO</h2>
         <p>
-          Todo usuario titular de datos personales registrados en el sistema tiene derecho a solicitar en cualquier momento el acceso, rectificación, cancelación u oposición (derechos ARCO) respecto a sus datos personales o historial de entregas desde la sección "Mi Perfil" o comunicándose con el soporte oficial de la red.
+          Todo usuario titular de datos personales registrados en el sistema tiene derecho a solicitar en cualquier momento el acceso, rectificación, cancelación u oposición (derechos ARCO) respecto a sus datos personales o historial de entregas desde la sección "Mi Perfil" o comunicándose con el soporte oficial de la red al correo{' '}
+          <a
+            href="mailto:joelrh2731@gmail.com?subject=Derechos%20ARCO%20-%20EcoRed%20Huancayo"
+            className="underline font-bold text-acc"
+          >
+            joelrh2731@gmail.com
+          </a>.
         </p>
       </section>
 

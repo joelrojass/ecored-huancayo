@@ -55,7 +55,7 @@ test.describe('Flujos críticos EcoRed Huancayo', () => {
 
     await expect(page).toHaveURL(/\/admin/)
     await expect(page.getByRole('heading', { name: /Panel de Administración/i })).toBeVisible()
-    await expect(page.getByText(/MAR S\.R\.L\. – Planta La Cantuta/i)).toBeVisible()
+    await expect(page.getByText(/MAR S\.R\.L\. – Planta La Cantuta/i).first()).toBeVisible()
 
     await page.setViewportSize({ width: 390, height: 844 })
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)

@@ -26,7 +26,7 @@ test.describe('Flujo E2E Full-Stack contra API + PostgreSQL', () => {
 
     await expect(page).toHaveURL(/\/admin/)
     await expect(page.getByRole('heading', { name: /Panel de Administración/i })).toBeVisible()
-    await expect(page.getByText(/MAR S\.R\.L\. – Planta La Cantuta/i)).toBeVisible()
+    await expect(page.getByText(/MAR S\.R\.L\. – Planta La Cantuta/i).first()).toBeVisible()
 
     const token = await page.evaluate(() => localStorage.getItem('ecored_token'))
     expect(token).toBeTruthy()

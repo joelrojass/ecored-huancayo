@@ -20,6 +20,10 @@
    - `DATABASE_URL`: cadena de Supabase o PostgreSQL gestionado.
    - `JWT_SECRET`: clave aleatoria segura (mínimo 16 caracteres, sin palabras de ejemplo).
    - `CORS_ORIGIN`: URL pública del frontend en Vercel (ej. `https://ecored-huancayo.vercel.app`).
+   - *(Opcionales para envío de correos HTML vía Google Apps Script)*:
+     - `MAIL_WEBHOOK_URL`: URL del Web App publicado desde Google Apps Script.
+     - `MAIL_WEBHOOK_TOKEN`: token secreto compartido entre Render y el webhook de correo.
+     - `APP_PUBLIC_URL`: URL pública base para los enlaces en correos (ej. `https://ecored-huancayo.vercel.app`).
 4. Verificar documentación interactiva en `https://<tu-api>.onrender.com/api/docs` y salud en `/api/health`.
    - *Nota operativa:* En el plan gratuito de Render el servicio entra en reposo tras 15 minutos sin tráfico (~30 s de arranque en frío).
 

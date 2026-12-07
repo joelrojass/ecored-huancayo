@@ -555,16 +555,6 @@ export function AppProvider({ children }) {
     notificar(`Rol actualizado a "${nuevoRol}".`, 'success')
   }
 
-  const resetearDatosDemo = () => {
-    setPuntos(aplicarDegradacionVencidos(PUNTOS_DEMO))
-    setReportes(REPORTES_DEMO)
-    setEntregas(API_ACTIVA ? [] : ENTREGAS_INICIALES)
-    localStorage.removeItem('ecored_puntos_v3')
-    localStorage.removeItem('ecored_reportes_v3')
-    localStorage.removeItem('ecored_entregas_v3')
-    notificar('Datos de demostración restaurados a valores iniciales.', 'info')
-  }
-
   return (
     <Ctx.Provider
       value={{
@@ -585,8 +575,7 @@ export function AppProvider({ children }) {
         proponerPunto,
         registrarEntrega,
         atenderReporte,
-        agregarResena,
-        resetearDatosDemo
+        agregarResena
       }}
     >
       {children}
