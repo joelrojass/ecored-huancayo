@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useParams, useLocation, Link } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { MATERIALES } from '../data/materiales'
 import { BadgeEstado, MaterialTag, RatingStars } from '../components/Ui'
@@ -18,6 +18,7 @@ import {
 
 export default function PuntoDetalle() {
   const { id } = useParams()
+  const location = useLocation()
   const { puntos, agregarResena } = useApp()
   const [mostrarReporte, setMostrarReporte] = useState(false)
   const [mostrarCoordinar, setMostrarCoordinar] = useState(false)
@@ -27,6 +28,13 @@ export default function PuntoDetalle() {
   const [nuevoComentario, setNuevoComentario] = useState('')
 
   const punto = puntos.find((x) => x.id === Number(id))
+
+  useEffect(() => {
+    if (location.hash === '#valorar' && punto) {
+      const el = document.getElementById('valorar')
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [location.hash, punto?.id])
 
   if (!punto) {
     return (
@@ -190,7 +198,7 @@ export default function PuntoDetalle() {
           </div>
 
           {/* Reseñas y Experiencia Ciudadana */}
-          <div className="card p-6 space-y-5">
+          <div id="valorar" className="card p-6 space-y-5 scroll-mt-24">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base font-extrabold text-ink">

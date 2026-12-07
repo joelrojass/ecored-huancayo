@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs'
 import { z } from 'zod'
 import { query } from '../config/db.js'
 import { signToken } from '../middleware/auth.js'
+import { enviarCorreoBienvenida } from '../services/mailer.js'
 
 const router = Router()
 
@@ -43,7 +44,7 @@ const registerSchema = z.object({
   password: z.string().min(8).max(128),
   zona: z.string().trim().min(2).max(60).default('El Tambo'),
   consentimientoDatos: z.literal(true, {
-    errorMap: () => ({ message: 'Debe aceptar el tratamiento de datos personales (Ley N.° 29733).' })
+    error: 'Debe aceptar el tratamiento de datos personales (Ley N.° 29733).'
   })
 })
 
@@ -68,7 +69,7 @@ router.post('/register', async (req, res, next) => {
 
     const parsed = registerSchema.safeParse(req.body)
     if (!parsed.success) {
-      return res.status(400).json({ error: 'Datos de registro inválidos.', detalles: parsed.error.flatten() })
+      return res.status(400).json({ error: 'Datos de registro inválidos.', detalles: z.flattenError(parsed.error) })
     }
 
     const { nombre, email, password, zona } = parsed.data
@@ -88,6 +89,9 @@ router.post('/register', async (req, res, next) => {
 
     const user = rows[0]
     const token = signToken(user)
+    void enviarCorreoBienvenida(user).catch((err) => {
+      console.warn('[auth] No se pudo enviar correo de bienvenida:', err.message)
+    })
     return res.status(201).json({ usuario: user, token })
   } catch (err) {
     return next(err)

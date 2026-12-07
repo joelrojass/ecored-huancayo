@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { query } from '../config/db.js'
 import { requireAuth } from '../middleware/auth.js'
+import { enviarCorreoEntrega } from '../services/mailer.js'
 
 const router = Router()
 
@@ -37,12 +38,12 @@ router.post('/', requireAuth, async (req, res, next) => {
   try {
     const parsed = createDeliverySchema.safeParse(req.body)
     if (!parsed.success) {
-      return res.status(400).json({ error: 'Datos de entrega inválidos.', detalles: parsed.error.flatten() })
+      return res.status(400).json({ error: 'Datos de entrega inválidos.', detalles: z.flattenError(parsed.error) })
     }
 
     const { puntoId, materialId, kg, fecha } = parsed.data
 
-    const puntoRes = await query('SELECT id, estado FROM puntos_acopio WHERE id = $1', [puntoId])
+    const puntoRes = await query('SELECT id, nombre, estado FROM puntos_acopio WHERE id = $1', [puntoId])
     if (puntoRes.rowCount === 0) {
       return res.status(404).json({ error: 'Punto de acopio no encontrado.' })
     }
@@ -72,10 +73,24 @@ router.post('/', requireAuth, async (req, res, next) => {
       [req.user.id, puntoId, materialId, kg, co2Evitado, fecha || null]
     )
 
-    return res.status(201).json({
+    const entregaCreada = {
       ...rows[0],
       materialNombre: matRes.rows[0].nombre
+    }
+    void enviarCorreoEntrega({
+      nombre: req.user.nombre,
+      email: req.user.email,
+      puntoId,
+      puntoNombre: puntoRes.rows[0].nombre,
+      materialNombre: matRes.rows[0].nombre,
+      kg: entregaCreada.kg,
+      co2EvitadoKg: entregaCreada.co2EvitadoKg,
+      fecha: entregaCreada.fecha
+    }).catch((err) => {
+      console.warn('[deliveries] No se pudo enviar correo de entrega:', err.message)
     })
+
+    return res.status(201).json(entregaCreada)
   } catch (err) {
     return next(err)
   }

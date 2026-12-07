@@ -163,7 +163,7 @@ router.post('/', requireAuth, async (req, res, next) => {
 
     const parsed = createPointSchema.safeParse(req.body)
     if (!parsed.success) {
-      return res.status(400).json({ error: 'Datos de propuesta inválidos.', detalles: parsed.error.flatten() })
+      return res.status(400).json({ error: 'Datos de propuesta inválidos.', detalles: z.flattenError(parsed.error) })
     }
     const d = parsed.data
     const { rows } = await query(
@@ -202,7 +202,7 @@ router.patch('/:id', requireAuth, requireRole('reciclador', 'admin'), async (req
     const id = Number(req.params.id)
     const parsed = updatePointSchema.safeParse(req.body)
     if (!Number.isInteger(id) || id <= 0 || !parsed.success) {
-      return res.status(400).json({ error: 'Datos de actualización inválidos.', detalles: parsed.error?.flatten() })
+      return res.status(400).json({ error: 'Datos de actualización inválidos.', detalles: parsed.error ? z.flattenError(parsed.error) : undefined })
     }
 
     const { horario, telefono, descripcion, referencia, materiales } = parsed.data

@@ -6,6 +6,7 @@ const backendFiles = [
   'backend/src/index.js',
   'backend/src/config/db.js',
   'backend/src/middleware/auth.js',
+  'backend/src/services/mailer.js',
   'backend/src/routes/auth.js',
   'backend/src/routes/points.js',
   'backend/src/routes/materials.js',
