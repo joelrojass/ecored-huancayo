@@ -37,7 +37,7 @@ router.get('/mine', requireAuth, async (req, res, next) => {
 router.get('/network', requireAuth, requireRole('reciclador', 'admin'), async (req, res, next) => {
   try {
     const parsed = Number.parseInt(req.query.limit, 10)
-    const limit = Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 100) : 30
+    const limit = Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 250) : 200
 
     const [resumenRes, listRes] = await Promise.all([
       query(`

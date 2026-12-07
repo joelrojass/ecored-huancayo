@@ -36,6 +36,8 @@ export default function Cuenta() {
   // Subtabs para usuario logueado
   const [subTab, setSubTab] = useState('entregas') // 'entregas' | 'red' | 'nueva_entrega' | 'proponer'
   const [soloMiZona, setSoloMiZona] = useState(false)
+  const [filtroFechaRed, setFiltroFechaRed] = useState('todas')
+  const [paginaRed, setPaginaRed] = useState(1)
 
   // Estados para registrar entrega
   const [entMaterial, setEntMaterial] = useState('pet')
@@ -84,10 +86,29 @@ export default function Cuenta() {
     return acc + (parseFloat(curr.kg) || 0) * factor
   }, 0)
 
+  const POR_PAGINA_RED = 15
   const entregasRedLista = entregasRed?.entregas || []
-  const entregasRedFiltradas = soloMiZona && usuario.zona
+  const entregasRedPorZona = soloMiZona && usuario.zona
     ? entregasRedLista.filter((e) => e.zona === usuario.zona)
     : entregasRedLista
+  const conteoFechasRed = {}
+  const fechasRed = []
+  for (const e of entregasRedPorZona) {
+    if (!e.fecha) continue
+    if (!conteoFechasRed[e.fecha]) {
+      conteoFechasRed[e.fecha] = 0
+      fechasRed.push(e.fecha)
+    }
+    conteoFechasRed[e.fecha] += 1
+  }
+  const entregasRedFiltradas =
+    filtroFechaRed === 'todas'
+      ? entregasRedPorZona
+      : entregasRedPorZona.filter((e) => e.fecha === filtroFechaRed)
+  const totalPaginasRed = Math.max(1, Math.ceil(entregasRedFiltradas.length / POR_PAGINA_RED))
+  const paginaActualRed = Math.min(paginaRed, totalPaginasRed)
+  const inicioRed = (paginaActualRed - 1) * POR_PAGINA_RED
+  const entregasRedPaginadas = entregasRedFiltradas.slice(inicioRed, inicioRed + POR_PAGINA_RED)
 
   const handleGuardarEntrega = (e) => {
     e.preventDefault()
@@ -305,25 +326,54 @@ export default function Cuenta() {
               </p>
             </div>
 
-            <div className="inline-flex bg-sf p-1 rounded-full border border-ln self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={() => setSoloMiZona(false)}
-                className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
-                  !soloMiZona ? 'bg-white text-ink shadow-xs' : 'text-mut hover:text-ink'
-                }`}
-              >
-                Todas las zonas ({entregasRedLista.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setSoloMiZona(true)}
-                className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
-                  soloMiZona ? 'bg-white text-ink shadow-xs' : 'text-mut hover:text-ink'
-                }`}
-              >
-                Mi zona ({usuario.zona || 'Huancayo'})
-              </button>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              <div className="inline-flex bg-sf p-1 rounded-full border border-ln">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSoloMiZona(false)
+                    setFiltroFechaRed('todas')
+                    setPaginaRed(1)
+                  }}
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
+                    !soloMiZona ? 'bg-white text-ink shadow-xs' : 'text-mut hover:text-ink'
+                  }`}
+                >
+                  Todas las zonas ({entregasRedLista.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSoloMiZona(true)
+                    setFiltroFechaRed('todas')
+                    setPaginaRed(1)
+                  }}
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold transition ${
+                    soloMiZona ? 'bg-white text-ink shadow-xs' : 'text-mut hover:text-ink'
+                  }`}
+                >
+                  Mi zona ({usuario.zona || 'Huancayo'})
+                </button>
+              </div>
+
+              {fechasRed.length > 0 && (
+                <select
+                  aria-label="Filtrar entregas de la red por fecha"
+                  value={filtroFechaRed}
+                  onChange={(ev) => {
+                    setFiltroFechaRed(ev.target.value)
+                    setPaginaRed(1)
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-sf border border-ln text-[11px] font-bold text-ink focus:outline-none focus:ring-2 focus:ring-pri/30"
+                >
+                  <option value="todas">Todas las fechas ({fechasRed.length} días)</option>
+                  {fechasRed.map((f) => (
+                    <option key={f} value={f}>
+                      {f} ({conteoFechasRed[f]})
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
 
@@ -351,44 +401,70 @@ export default function Cuenta() {
           )}
 
           {entregasRedFiltradas.length > 0 ? (
-            <div className="divide-y divide-ln/70">
-              {entregasRedFiltradas.map((e) => {
-                const estadoInfo = ESTADOS_ENTREGA[e.estado] || {
-                  label: e.estado || 'Registrada',
-                  clase: 'text-emerald-800 bg-emerald-100'
-                }
-                return (
-                  <div key={e.id} className="py-3.5 flex items-center justify-between gap-3">
-                    <div className="space-y-0.5 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <MaterialTag tipo={e.material} small />
-                        <span className="font-extrabold text-sm text-ink">{e.kg} kg</span>
-                        {e.zona && (
-                          <span className="text-[10px] font-semibold text-mut bg-sf px-2 py-0.5 rounded-full">
-                            {e.zona}
-                          </span>
-                        )}
+            <>
+              <div className="divide-y divide-ln/70">
+                {entregasRedPaginadas.map((e) => {
+                  const estadoInfo = ESTADOS_ENTREGA[e.estado] || {
+                    label: e.estado || 'Registrada',
+                    clase: 'text-emerald-800 bg-emerald-100'
+                  }
+                  return (
+                    <div key={e.id} className="py-3.5 flex items-center justify-between gap-3">
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <MaterialTag tipo={e.material} small />
+                          <span className="font-extrabold text-sm text-ink">{e.kg} kg</span>
+                          {e.zona && (
+                            <span className="text-[10px] font-semibold text-mut bg-sf px-2 py-0.5 rounded-full">
+                              {e.zona}
+                            </span>
+                          )}
+                        </div>
+                        <Link
+                          to={`/punto/${e.puntoId}`}
+                          className="text-xs text-mut hover:text-acc hover:underline flex items-center gap-1 truncate"
+                        >
+                          <IconPin className="w-3.5 h-3.5 text-acc shrink-0" />
+                          <span className="truncate">{e.puntoNombre}</span>
+                        </Link>
                       </div>
-                      <Link
-                        to={`/punto/${e.puntoId}`}
-                        className="text-xs text-mut hover:text-acc hover:underline flex items-center gap-1 truncate"
-                      >
-                        <IconPin className="w-3.5 h-3.5 text-acc shrink-0" />
-                        <span className="truncate">{e.puntoNombre}</span>
-                      </Link>
-                    </div>
 
-                    <div className="text-right space-y-1 shrink-0">
-                      <span className="text-[11px] text-mut block font-medium">{e.fecha}</span>
-                      <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full ${estadoInfo.clase}`}>
-                        <IconCheck className="w-3 h-3" />
-                        <span>{estadoInfo.label}</span>
-                      </span>
+                      <div className="text-right space-y-1 shrink-0">
+                        <span className="text-[11px] text-mut block font-medium">{e.fecha}</span>
+                        <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full ${estadoInfo.clase}`}>
+                          <IconCheck className="w-3 h-3" />
+                          <span>{estadoInfo.label}</span>
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                )
-              })}
-            </div>
+                  )
+                })}
+              </div>
+
+              <div className="pt-3 border-t border-ln/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <span className="text-mut font-medium">
+                  Mostrando {inicioRed + 1}–{Math.min(inicioRed + POR_PAGINA_RED, entregasRedFiltradas.length)} de {entregasRedFiltradas.length} entregas · Página {paginaActualRed} de {totalPaginasRed}
+                </span>
+                <div className="inline-flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={paginaActualRed <= 1}
+                    onClick={() => setPaginaRed((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 rounded-full bg-sf border border-ln font-bold text-ink hover:bg-white transition disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Anterior
+                  </button>
+                  <button
+                    type="button"
+                    disabled={paginaActualRed >= totalPaginasRed}
+                    onClick={() => setPaginaRed((p) => Math.min(totalPaginasRed, p + 1))}
+                    className="px-3 py-1.5 rounded-full bg-sf border border-ln font-bold text-ink hover:bg-white transition disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Siguiente
+                  </button>
+                </div>
+              </div>
+            </>
           ) : (
             <div className="text-center py-8 text-xs text-mut">
               No hay entregas recientes registradas para el filtro seleccionado.

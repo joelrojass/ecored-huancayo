@@ -293,6 +293,17 @@ export default function Login() {
               </label>
             </div>
 
+            <div className="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-[11px] text-ink leading-relaxed">
+              ¿Eres reciclador formalizado o representante de un punto de acopio? Crea primero tu cuenta aquí y solicita la validación de tu rol escribiendo a{' '}
+              <a
+                href="mailto:joelrh2731@gmail.com?subject=Solicitud%20de%20Validaci%C3%B3n%20-%20Rol%20Reciclador%20EcoRed"
+                className="underline font-bold text-acc"
+              >
+                joelrh2731@gmail.com
+              </a>{' '}
+              indicando tu correo registrado y asociación o punto.
+            </div>
+
             <button type="submit" disabled={cargando} className="btn w-full !py-3 text-xs font-bold disabled:opacity-60">
               {cargando ? 'Registrando...' : 'Registrar Cuenta'}
             </button>

@@ -1,8 +1,13 @@
 import { Router } from 'express'
+import { z } from 'zod'
 import { query } from '../config/db.js'
 import { requireAuth, requireRole } from '../middleware/auth.js'
 
 const router = Router()
+
+const updateRoleSchema = z.object({
+  rol: z.enum(['ciudadano', 'reciclador'])
+})
 
 router.use(requireAuth, requireRole('admin'))
 
@@ -111,7 +116,7 @@ router.get('/metrics', async (_req, res, next) => {
 router.get('/deliveries', async (req, res, next) => {
   try {
     const parsed = Number.parseInt(req.query.limit, 10)
-    const limit = Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 100) : 30
+    const limit = Number.isInteger(parsed) && parsed > 0 ? Math.min(parsed, 250) : 200
     const { rows } = await query(
       `SELECT
         e.id,
@@ -135,6 +140,70 @@ router.get('/deliveries', async (req, res, next) => {
       [limit]
     )
     return res.json(rows)
+  } catch (err) {
+    return next(err)
+  }
+})
+
+router.get('/users', async (_req, res, next) => {
+  try {
+    const { rows } = await query(
+      `SELECT
+        u.id,
+        u.nombre,
+        u.email,
+        u.rol,
+        u.zona,
+        TO_CHAR(u.creado_en, 'DD/MM/YYYY') AS "creadoEn",
+        (u.password_hash = '!locked-synthetic-pilot-account') AS "esPiloto"
+       FROM usuarios u
+       ORDER BY (u.password_hash = '!locked-synthetic-pilot-account') ASC, u.id DESC`
+    )
+    return res.json(rows)
+  } catch (err) {
+    return next(err)
+  }
+})
+
+router.patch('/users/:id/role', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id)
+    const parsed = updateRoleSchema.safeParse(req.body)
+    if (!Number.isInteger(id) || id <= 0 || !parsed.success) {
+      return res.status(400).json({
+        error: 'Parámetros inválidos para actualizar el rol.',
+        detalles: parsed.error ? z.flattenError(parsed.error) : undefined
+      })
+    }
+
+    if (id === req.user.id) {
+      return res.status(400).json({ error: 'No puedes modificar tu propio rol desde esta vista.' })
+    }
+
+    const targetRes = await query(
+      'SELECT id, rol, password_hash FROM usuarios WHERE id = $1',
+      [id]
+    )
+    if (targetRes.rowCount === 0) {
+      return res.status(404).json({ error: 'Usuario no encontrado.' })
+    }
+
+    const target = targetRes.rows[0]
+    if (target.rol === 'admin') {
+      return res.status(403).json({ error: 'No se puede modificar el rol de una cuenta administradora desde esta vista.' })
+    }
+    if (target.password_hash === '!locked-synthetic-pilot-account') {
+      return res.status(400).json({ error: 'Las cuentas sintéticas del piloto BI son de solo lectura.' })
+    }
+
+    const { rows } = await query(
+      `UPDATE usuarios
+       SET rol = $1
+       WHERE id = $2
+       RETURNING id, nombre, email, rol, zona`,
+      [parsed.data.rol, id]
+    )
+    return res.json(rows[0])
   } catch (err) {
     return next(err)
   }

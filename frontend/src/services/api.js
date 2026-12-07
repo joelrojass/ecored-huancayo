@@ -68,11 +68,14 @@ export const api = {
   crearEntrega: (datos) =>
     request('/deliveries', { method: 'POST', body: JSON.stringify(datos) }),
   getMisEntregas: () => request('/deliveries/mine'),
-  getEntregasRed: (limit = 30) => request(`/deliveries/network?limit=${limit}`),
+  getEntregasRed: (limit = 200) => request(`/deliveries/network?limit=${limit}`),
   crearResena: (puntoId, datos) =>
     request(`/points/${puntoId}/reviews`, { method: 'POST', body: JSON.stringify(datos) }),
 
   // Métricas administrativas
   getMetricasAdmin: () => request('/admin/metrics'),
-  getEntregasAdmin: (limit = 30) => request(`/admin/deliveries?limit=${limit}`)
+  getEntregasAdmin: (limit = 200) => request(`/admin/deliveries?limit=${limit}`),
+  getUsuariosAdmin: () => request('/admin/users'),
+  actualizarRolUsuario: (id, rol) =>
+    request(`/admin/users/${id}/role`, { method: 'PATCH', body: JSON.stringify({ rol }) })
 }

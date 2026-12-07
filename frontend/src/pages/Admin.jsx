@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { MATERIALES } from '../data/materiales'
@@ -18,6 +19,12 @@ const ESTADOS_ENTREGA_BADGE = {
   cancelada: { label: 'Cancelada', clase: 'bg-rose-100 text-rose-800' }
 }
 
+const ROLES_BADGE = {
+  admin: { label: 'Admin', clase: 'bg-pri text-prt' },
+  reciclador: { label: 'Reciclador', clase: 'bg-emerald-100 text-emerald-800' },
+  ciudadano: { label: 'Ciudadano', clase: 'bg-sf text-ink border border-ln' }
+}
+
 export default function Admin() {
   const {
     usuario,
@@ -26,9 +33,15 @@ export default function Admin() {
     entregas,
     adminMetrics,
     entregasAdmin,
+    usuariosAdmin,
     cambiarEstadoPunto,
+    cambiarRolUsuario,
     atenderReporte
   } = useApp()
+
+  const [filtroFecha, setFiltroFecha] = useState('todas')
+  const [paginaEntregas, setPaginaEntregas] = useState(1)
+  const [mostrarPilotoUsuarios, setMostrarPilotoUsuarios] = useState(false)
 
   if (!usuario || usuario.rol !== 'admin') {
     return (
@@ -52,6 +65,28 @@ export default function Admin() {
   const puntosPendientes = puntos.filter((p) => p.estado === 'pen')
   const entregasResumen = adminMetrics?.entregas
   const listaEntregas = entregasAdmin.length > 0 ? entregasAdmin : entregas
+  const POR_PAGINA = 15
+  const conteoPorFecha = {}
+  const fechasDisponibles = []
+  for (const e of listaEntregas) {
+    if (!e.fecha) continue
+    if (!conteoPorFecha[e.fecha]) {
+      conteoPorFecha[e.fecha] = 0
+      fechasDisponibles.push(e.fecha)
+    }
+    conteoPorFecha[e.fecha] += 1
+  }
+  const entregasFiltradas =
+    filtroFecha === 'todas'
+      ? listaEntregas
+      : listaEntregas.filter((e) => e.fecha === filtroFecha)
+  const totalPaginas = Math.max(1, Math.ceil(entregasFiltradas.length / POR_PAGINA))
+  const paginaActual = Math.min(paginaEntregas, totalPaginas)
+  const inicioPag = (paginaActual - 1) * POR_PAGINA
+  const entregasPaginadas = entregasFiltradas.slice(inicioPag, inicioPag + POR_PAGINA)
+  const cuentasActivas = usuariosAdmin.filter((u) => !u.esPiloto)
+  const pilotoCount = usuariosAdmin.length - cuentasActivas.length
+  const usuariosVisibles = mostrarPilotoUsuarios ? usuariosAdmin : cuentasActivas
 
   // KPIs del sistema
   const kpis = [
@@ -372,79 +407,228 @@ export default function Admin() {
               Consolidado global de entregas realizadas en los puntos de acopio de Huancayo.
             </p>
           </div>
-          <span className="text-xs font-bold px-3 py-1 rounded-full bg-sf border border-ln text-ink/80 self-start sm:self-auto">
-            {entregasResumen
-              ? `${entregasResumen.total_registros ?? entregasResumen.total_entregas} totales · ${Number(entregasResumen.total_kg || 0).toFixed(1)} kg · ${Number(entregasResumen.total_co2 || 0).toFixed(1)} kg CO₂`
-              : `${listaEntregas.length} registradas`}
-          </span>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {fechasDisponibles.length > 0 && (
+              <select
+                aria-label="Filtrar entregas por fecha"
+                value={filtroFecha}
+                onChange={(ev) => {
+                  setFiltroFecha(ev.target.value)
+                  setPaginaEntregas(1)
+                }}
+                className="px-3 py-1.5 rounded-full bg-sf border border-ln text-xs font-bold text-ink focus:outline-none focus:ring-2 focus:ring-pri/30"
+              >
+                <option value="todas">Todas las fechas ({fechasDisponibles.length} días)</option>
+                {fechasDisponibles.map((f) => (
+                  <option key={f} value={f}>
+                    {f} ({conteoPorFecha[f]})
+                  </option>
+                ))}
+              </select>
+            )}
+            <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-sf border border-ln text-ink/80">
+              {entregasResumen
+                ? `${entregasResumen.total_registros ?? entregasResumen.total_entregas} totales · ${Number(entregasResumen.total_kg || 0).toFixed(1)} kg · ${Number(entregasResumen.total_co2 || 0).toFixed(1)} kg CO₂`
+                : `${listaEntregas.length} registradas`}
+            </span>
+          </div>
         </div>
 
-        {listaEntregas.length > 0 ? (
+        {entregasFiltradas.length > 0 ? (
+          <>
+            <div className="overflow-x-auto -mx-5 sm:mx-0">
+              <table className="w-full text-xs text-left min-w-[720px]">
+                <thead>
+                  <tr className="border-b border-ln bg-sf/60 text-mut uppercase text-[10px] font-extrabold tracking-wider">
+                    <th className="p-3">Fecha</th>
+                    <th className="p-3">Usuario</th>
+                    <th className="p-3">Punto de Acopio</th>
+                    <th className="p-3">Material</th>
+                    <th className="p-3">Peso</th>
+                    <th className="p-3">CO₂ Evitado</th>
+                    <th className="p-3 text-right">Estado</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ln/70">
+                  {entregasPaginadas.map((e) => {
+                    const estadoInfo = ESTADOS_ENTREGA_BADGE[e.estado] || {
+                      label: e.estado || 'Registrada',
+                      clase: 'bg-sf text-ink'
+                    }
+                    const co2Val =
+                      e.co2EvitadoKg !== undefined && e.co2EvitadoKg !== null
+                        ? Number(e.co2EvitadoKg)
+                        : (Number(e.kg) || 0) * (MATERIALES[e.material]?.co2Factor || 1.0)
+                    return (
+                      <tr key={e.id} className="hover:bg-sf/30 transition">
+                        <td className="p-3 whitespace-nowrap text-mut font-medium">
+                          {e.fecha}
+                        </td>
+                        <td className="p-3">
+                          <span className="font-bold text-ink block">
+                            {e.usuarioNombre || usuario.nombre}
+                          </span>
+                          {e.usuarioRol && (
+                            <span className="text-[10px] text-mut uppercase font-semibold">
+                              {e.usuarioRol}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3">
+                          <Link
+                            to={`/punto/${e.puntoId}`}
+                            className="font-semibold text-ink hover:underline hover:text-acc block max-w-xs truncate"
+                            title={e.puntoNombre}
+                          >
+                            {e.puntoNombre}
+                          </Link>
+                          {e.zona && (
+                            <span className="text-[10px] text-mut block">
+                              {e.zona}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3 whitespace-nowrap">
+                          <MaterialTag tipo={e.material} small />
+                        </td>
+                        <td className="p-3 whitespace-nowrap font-extrabold text-ink">
+                          {e.kg} kg
+                        </td>
+                        <td className="p-3 whitespace-nowrap font-semibold text-emerald-700">
+                          ~{co2Val.toFixed(2)} kg
+                        </td>
+                        <td className="p-3 text-right whitespace-nowrap">
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold ${estadoInfo.clase}`}>
+                            {estadoInfo.label}
+                          </span>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="pt-3 border-t border-ln/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <span className="text-mut font-medium">
+                Mostrando {inicioPag + 1}–{Math.min(inicioPag + POR_PAGINA, entregasFiltradas.length)} de {entregasFiltradas.length} entregas · Página {paginaActual} de {totalPaginas}
+              </span>
+              <div className="inline-flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={paginaActual <= 1}
+                  onClick={() => setPaginaEntregas((p) => Math.max(1, p - 1))}
+                  className="px-3 py-1.5 rounded-full bg-sf border border-ln font-bold text-ink hover:bg-white transition disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Anterior
+                </button>
+                <button
+                  type="button"
+                  disabled={paginaActual >= totalPaginas}
+                  onClick={() => setPaginaEntregas((p) => Math.min(totalPaginas, p + 1))}
+                  className="px-3 py-1.5 rounded-full bg-sf border border-ln font-bold text-ink hover:bg-white transition disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Siguiente
+                </button>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="p-8 text-center bg-sf/30 rounded-2xl border border-ln text-xs text-mut">
+            No se encontraron entregas registradas para la fecha seleccionada.
+          </div>
+        )}
+      </div>
+
+      {/* Sección 4: Gestión de Usuarios y Roles */}
+      <div className="card-white p-5 sm:p-6 rounded-3xl border border-ln space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base sm:text-lg font-black text-ink">
+              Gestión de Usuarios y Roles
+            </h2>
+            <p className="text-xs text-mut">
+              Habilita cuentas de recicladores formalizados sin ingresar a Supabase. Las cuentas piloto BI son de solo lectura y cada cambio aplica al volver a iniciar sesión.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {pilotoCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setMostrarPilotoUsuarios((v) => !v)}
+                className="px-3 py-1.5 rounded-full bg-sf border border-ln text-xs font-bold text-ink hover:bg-white transition"
+              >
+                {mostrarPilotoUsuarios
+                  ? 'Ocultar cuentas piloto BI'
+                  : `Mostrar cuentas piloto BI (${pilotoCount})`}
+              </button>
+            )}
+            <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-sf border border-ln text-ink/80">
+              {cuentasActivas.length} {cuentasActivas.length === 1 ? 'cuenta activa' : 'cuentas activas'}
+            </span>
+          </div>
+        </div>
+
+        {usuariosVisibles.length > 0 ? (
           <div className="overflow-x-auto -mx-5 sm:mx-0">
-            <table className="w-full text-xs text-left min-w-[720px]">
+            <table className="w-full text-xs text-left min-w-[680px]">
               <thead>
                 <tr className="border-b border-ln bg-sf/60 text-mut uppercase text-[10px] font-extrabold tracking-wider">
-                  <th className="p-3">Fecha</th>
                   <th className="p-3">Usuario</th>
-                  <th className="p-3">Punto de Acopio</th>
-                  <th className="p-3">Material</th>
-                  <th className="p-3">Peso</th>
-                  <th className="p-3">CO₂ Evitado</th>
-                  <th className="p-3 text-right">Estado</th>
+                  <th className="p-3">Correo</th>
+                  <th className="p-3">Zona</th>
+                  <th className="p-3">Rol actual</th>
+                  <th className="p-3">Registro</th>
+                  <th className="p-3 text-right">Acción</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ln/70">
-                {listaEntregas.map((e) => {
-                  const estadoInfo = ESTADOS_ENTREGA_BADGE[e.estado] || {
-                    label: e.estado || 'Registrada',
-                    clase: 'bg-sf text-ink'
-                  }
-                  const co2Val =
-                    e.co2EvitadoKg !== undefined && e.co2EvitadoKg !== null
-                      ? Number(e.co2EvitadoKg)
-                      : (Number(e.kg) || 0) * (MATERIALES[e.material]?.co2Factor || 1.0)
+                {usuariosVisibles.map((u) => {
+                  const rolInfo = ROLES_BADGE[u.rol] || ROLES_BADGE.ciudadano
                   return (
-                    <tr key={e.id} className="hover:bg-sf/30 transition">
-                      <td className="p-3 whitespace-nowrap text-mut font-medium">
-                        {e.fecha}
-                      </td>
-                      <td className="p-3">
-                        <span className="font-bold text-ink block">
-                          {e.usuarioNombre || usuario.nombre}
+                    <tr key={u.id} className="hover:bg-sf/30 transition">
+                      <td className="p-3 font-bold text-ink">
+                        <span className="inline-flex items-center gap-1.5">
+                          <IconUser className="w-3.5 h-3.5 text-mut shrink-0" />
+                          <span>{u.nombre}</span>
                         </span>
-                        {e.usuarioRol && (
-                          <span className="text-[10px] text-mut uppercase font-semibold">
-                            {e.usuarioRol}
-                          </span>
-                        )}
                       </td>
-                      <td className="p-3">
-                        <Link
-                          to={`/punto/${e.puntoId}`}
-                          className="font-semibold text-ink hover:underline hover:text-acc block max-w-xs truncate"
-                          title={e.puntoNombre}
-                        >
-                          {e.puntoNombre}
-                        </Link>
-                        {e.zona && (
-                          <span className="text-[10px] text-mut block">
-                            {e.zona}
-                          </span>
-                        )}
+                      <td className="p-3 text-mut font-medium">
+                        {u.email}
+                      </td>
+                      <td className="p-3 whitespace-nowrap text-ink/80 font-semibold">
+                        {u.zona || 'Huancayo'}
                       </td>
                       <td className="p-3 whitespace-nowrap">
-                        <MaterialTag tipo={e.material} small />
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${rolInfo.clase}`}>
+                          {rolInfo.label}
+                        </span>
                       </td>
-                      <td className="p-3 whitespace-nowrap font-extrabold text-ink">
-                        {e.kg} kg
-                      </td>
-                      <td className="p-3 whitespace-nowrap font-semibold text-emerald-700">
-                        ~{co2Val.toFixed(2)} kg
+                      <td className="p-3 whitespace-nowrap text-mut font-medium">
+                        {u.creadoEn || '—'}
                       </td>
                       <td className="p-3 text-right whitespace-nowrap">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold ${estadoInfo.clase}`}>
-                          {estadoInfo.label}
-                        </span>
+                        {u.rol === 'admin' ? (
+                          <span className="text-[11px] font-semibold text-mut">Administrador</span>
+                        ) : u.esPiloto ? (
+                          <span className="text-[11px] font-semibold text-mut">Piloto BI (solo lectura)</span>
+                        ) : u.rol === 'ciudadano' ? (
+                          <button
+                            type="button"
+                            onClick={() => cambiarRolUsuario(u.id, 'reciclador')}
+                            className="px-3 py-1 rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold text-[11px] transition"
+                          >
+                            Promover a Reciclador
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => cambiarRolUsuario(u.id, 'ciudadano')}
+                            className="px-3 py-1 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold text-[11px] transition"
+                          >
+                            Cambiar a Ciudadano
+                          </button>
+                        )}
                       </td>
                     </tr>
                   )
@@ -454,7 +638,7 @@ export default function Admin() {
           </div>
         ) : (
           <div className="p-8 text-center bg-sf/30 rounded-2xl border border-ln text-xs text-mut">
-            No se encontraron entregas registradas en la base de datos.
+            No hay cuentas activas registradas en la base de datos por ahora.
           </div>
         )}
       </div>

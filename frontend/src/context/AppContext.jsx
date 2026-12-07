@@ -122,6 +122,7 @@ export function AppProvider({ children }) {
   const [adminMetrics, setAdminMetrics] = useState(null)
   const [entregasAdmin, setEntregasAdmin] = useState([])
   const [entregasRed, setEntregasRed] = useState({ resumen: null, entregas: [] })
+  const [usuariosAdmin, setUsuariosAdmin] = useState([])
 
   const notificar = useCallback((mensaje, tipo = 'info') => {
     setAviso({ mensaje, tipo })
@@ -140,6 +141,7 @@ export function AppProvider({ children }) {
       setAdminMetrics(null)
       setEntregasAdmin([])
       setEntregasRed({ resumen: null, entregas: [] })
+      setUsuariosAdmin([])
     }
   }, [])
 
@@ -170,10 +172,18 @@ export function AppProvider({ children }) {
             })
             .catch(() => {}),
           api
-            .getEntregasAdmin(30)
+            .getEntregasAdmin(200)
             .then((lista) => {
               if (!estaCancelado() && Array.isArray(lista)) {
                 setEntregasAdmin(lista)
+              }
+            })
+            .catch(() => {}),
+          api
+            .getUsuariosAdmin()
+            .then((lista) => {
+              if (!estaCancelado() && Array.isArray(lista)) {
+                setUsuariosAdmin(lista)
               }
             })
             .catch(() => {})
@@ -182,7 +192,7 @@ export function AppProvider({ children }) {
       if (rol === 'reciclador' || rol === 'admin') {
         tareas.push(
           api
-            .getEntregasRed(30)
+            .getEntregasRed(200)
             .then((data) => {
               if (!estaCancelado() && data && Array.isArray(data.entregas)) {
                 setEntregasRed(data)
@@ -241,6 +251,7 @@ export function AppProvider({ children }) {
     if (usuario.rol !== 'admin') {
       setAdminMetrics(null)
       setEntregasAdmin([])
+      setUsuariosAdmin([])
     }
     if (usuario.rol !== 'reciclador' && usuario.rol !== 'admin') {
       setEntregasRed({ resumen: null, entregas: [] })
@@ -522,6 +533,28 @@ export function AppProvider({ children }) {
     notificar('Tu valoración fue registrada en la ficha del punto.', 'success')
   }
 
+  const cambiarRolUsuario = async (id, nuevoRol) => {
+    if (API_ACTIVA) {
+      try {
+        const actualizado = await api.actualizarRolUsuario(id, nuevoRol)
+        setUsuariosAdmin((prev) =>
+          prev.map((u) => (u.id === id ? { ...u, rol: actualizado.rol } : u))
+        )
+        notificar(
+          `Rol actualizado a "${nuevoRol}". El usuario verá los nuevos permisos al iniciar sesión nuevamente.`,
+          'success'
+        )
+      } catch (err) {
+        notificar(err.message || 'No se pudo actualizar el rol.', 'warning')
+      }
+      return
+    }
+    setUsuariosAdmin((prev) =>
+      prev.map((u) => (u.id === id ? { ...u, rol: nuevoRol } : u))
+    )
+    notificar(`Rol actualizado a "${nuevoRol}".`, 'success')
+  }
+
   const resetearDatosDemo = () => {
     setPuntos(aplicarDegradacionVencidos(PUNTOS_DEMO))
     setReportes(REPORTES_DEMO)
@@ -541,11 +574,13 @@ export function AppProvider({ children }) {
         adminMetrics,
         entregasAdmin,
         entregasRed,
+        usuariosAdmin,
         usuario,
         setUsuario,
         aviso,
         notificar,
         cambiarEstadoPunto,
+        cambiarRolUsuario,
         reportarPunto,
         proponerPunto,
         registrarEntrega,
