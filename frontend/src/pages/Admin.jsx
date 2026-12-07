@@ -19,8 +19,7 @@ export default function Admin() {
     reportes,
     entregas,
     cambiarEstadoPunto,
-    atenderReporte,
-    resetearDatosDemo
+    atenderReporte
   } = useApp()
 
   if (!usuario || usuario.rol !== 'admin') {
@@ -101,14 +100,6 @@ export default function Admin() {
             Gestión de puntos de acopio, validación de inspección en campo y resolución de reportes vecinales.
           </p>
         </div>
-
-        <button
-          onClick={resetearDatosDemo}
-          className="btn-outline text-xs self-start sm:self-auto !py-2"
-          title="Restaura la base de datos a los valores iniciales"
-        >
-          <span>Restaurar datos de prueba</span>
-        </button>
       </div>
 
       {/* Tarjetas de Indicadores Clave (KPI) */}

@@ -144,12 +144,12 @@ export default function PuntoDetalle() {
               </button>
 
               <a
-                href={`https://www.openstreetmap.org/directions?to=${punto.lat},${punto.lng}`}
+                href={`https://www.google.com/maps/dir/?api=1&destination=${punto.lat},${punto.lng}`}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="btn-outline flex-1 !py-3 text-xs sm:text-sm text-center font-bold"
               >
-                <span>Cómo llegar (Ruta)</span>
+                <span>Cómo llegar (Google Maps)</span>
               </a>
 
               <button

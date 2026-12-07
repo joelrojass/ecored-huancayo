@@ -189,6 +189,13 @@ export default function Layout() {
               <Link to="/mapa" className="hover:text-ink transition">Puntos de Acopio</Link>
               <Link to="/guia" className="hover:text-ink transition">Cómo Reciclar</Link>
               <Link to="/cuenta" className="hover:text-ink transition">Mi Cuenta</Link>
+              <a
+                href="mailto:joelrh2731@gmail.com?subject=Soporte%20y%20Quejas%20-%20EcoRed%20Huancayo"
+                className="hover:text-ink transition"
+                title="Contacto de soporte y atención de quejas"
+              >
+                Contacto y soporte: joelrh2731@gmail.com
+              </a>
               <Link to="/privacidad" className="hover:text-ink underline transition">Política de Privacidad</Link>
             </div>
           </div>
